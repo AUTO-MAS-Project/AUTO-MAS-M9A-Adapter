@@ -36,7 +36,7 @@ Issues = "https://github.com/AUTO-MAS-Project/AUTO-MAS-M9A-Adapter/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-m9a_adapter = ["py.typed", "login_assets/*.png", "ui/*", "ui/**/*", "i18n/*.json"]
+m9a_adapter = ["py.typed", "login_assets/*.png", "ui/*", "ui/**/*", "i18n/*.json", "auto_mas_icon.png"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
