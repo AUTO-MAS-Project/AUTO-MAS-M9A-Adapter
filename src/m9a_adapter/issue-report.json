@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "reports": [
+    {
+      "configType": "M9AConfig",
+      "archivePrefix": "m9a",
+      "frameworkArchive": {
+        "kind": "maafw",
+        "scope": "specialty"
+      }
+    }
+  ]
+}
