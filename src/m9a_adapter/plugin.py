@@ -21,7 +21,7 @@ from typing import Any
 from auto_mas_core import Config, ScriptAdapterPlugin, ScriptTypeDecl, TaskMode
 from auto_mas_core.host.utils import get_logger
 from fastapi import APIRouter
-from maafw_adapter_kit.config_signals import bind_config_signals
+from maafw_adapter_kit.config_signals import bind_config_signals, require_config_signals
 from maafw_adapter_kit.owner_entry import (
     ConfigOwner,
     OwnerServiceMixin,
@@ -47,6 +47,7 @@ from .services import PLUGIN_ID, REQUIRES, SLOT, client
 _builtin = Config.ScriptConfig.entry_types.get("M9AConfig")
 if _builtin is not None and _builtin.__module__.startswith("app."):
     raise ImportError("当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支")
+require_config_signals()
 
 logger = get_logger("M9A 专项插件")
 
