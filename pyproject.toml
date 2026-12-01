@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auto-mas-m9a-adapter"
-version = "0.3.3"
+version = "0.3.4"
 description = "M9A specialized script adapter for AUTO-MAS"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -16,13 +16,13 @@ keywords = ["auto-mas-plugin", "auto-mas-id:m9a_adapter"]
 # 直接导入两块库与专项共用库，写次版本上限；三块服务插件（agent 环境、运行、项目更新）只经服务调用、不导入它们的模块，只写下限。
 # 编辑面板与恢复池要求宿主 SDK 提供三层编辑块和首账号引导声明。
 dependencies = [
-    "auto-mas-core>=5.9.0b1,<6",
+    "auto-mas-core>=5.10.0b2,<6",
     "auto-mas-maafw-interface>=0.3.1,<0.4",
     "auto-mas-maafw-native>=0.3.0,<0.4",
     "auto-mas-maafw-agent-env>=0.3.0",
     "auto-mas-maafw-runner>=0.3.0",
-    "auto-mas-maafw-project-update>=0.3.0",
-    "auto-mas-maafw-adapter-kit>=0.3.1,<0.4",
+    "auto-mas-maafw-project-update>=0.3.3",
+    "auto-mas-maafw-adapter-kit>=0.3.2,<0.4",
 ]
 
 [project.urls]

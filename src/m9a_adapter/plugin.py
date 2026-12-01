@@ -21,6 +21,7 @@ from typing import Any
 from auto_mas_core import Config, ScriptAdapterPlugin, ScriptTypeDecl, TaskMode
 from auto_mas_core.host.utils import get_logger
 from fastapi import APIRouter
+from maafw_adapter_kit.config_signals import bind_config_signals
 from maafw_adapter_kit.owner_entry import (
     ConfigOwner,
     OwnerServiceMixin,
@@ -125,11 +126,21 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
                 owner_register_request(M9A_OWNER, OWNER_SERVICE),
             )
             reply.expect_ok()
+            self._disconnect_config_signals = bind_config_signals(
+                Config.ScriptConfig,
+                M9AConfig,
+                M9AUserConfig,
+                owner=M9A_OWNER,
+                client=client,
+            )
         except BaseException:
             SLOT.unbind()
             raise
 
     async def on_disable(self) -> None:
+        if disconnect := getattr(self, "_disconnect_config_signals", None):
+            disconnect()
+            self._disconnect_config_signals = None
         try:
             # 项目服务已经不在就不用注销（同原来 services.get 拿不到时跳过）
             if self.services.get(PROJECT_OWNER_UNREGISTER) is not None:
@@ -149,35 +160,6 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
 
         count = active_runs()
         return [f"有 {count} 个 M9A 托管的运行还没结束"] if count else []
-
-    # ── 托管生命周期钩子（宿主带这组出口时才会调；做的事见 ``lifecycle``） ──
-
-    async def prepare_user_update(
-        self, script: Any, user: Any, data: dict[str, Any]
-    ) -> None:
-        """保存账号前：整理受管任务（启动 / 切号 / 关闭）再加密密码。"""
-
-        await lifecycle.prepare_user_update(script, user, data)
-
-    async def prepare_user_read(self, script: Any, user_ids: list[str] | None) -> None:
-        """读账号前：空任务队列按项目默认补上。"""
-
-        await lifecycle.prepare_user_read(script, user_ids)
-
-    async def on_user_added(self, script: Any, user: Any) -> None:
-        """新建账号后：空任务队列按项目默认写入。"""
-
-        await lifecycle.on_user_added(script, user)
-
-    async def on_script_cloned(self, source: Any, target: Any) -> None:
-        """复制托管：给新托管物化项目视图（记 M9A 属主）。"""
-
-        await lifecycle.on_script_cloned(source, target, owner=M9A_OWNER)
-
-    async def on_script_removed(self, script_id: str) -> None:
-        """删除托管：当场删掉它的项目视图，起一轮运行池对账。"""
-
-        await lifecycle.on_script_removed(script_id, owner=M9A_OWNER)
 
 
 __all__ = ["M9A_OWNER", "OWNER_SERVICE", "Plugin"]
