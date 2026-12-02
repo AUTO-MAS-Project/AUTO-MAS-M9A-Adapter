@@ -21,9 +21,6 @@ from pathlib import Path as NativePath
 from typing import Annotated, ClassVar, Literal, Self, cast
 
 from auto_mas_core import (
-    DeclarativeBlock,
-    HostBlock,
-    PluginBlock,
     ScriptAdapterPlugin,
     ScriptEntry,
     UserEntry,
@@ -88,13 +85,6 @@ class M9AUserConfig(UserEntry):
     「切换账号」任务（见 ``arrange.arrange_m9a_queue``）。
     """
 
-    ui_blocks = (
-        HostBlock("config_restore"),
-        DeclarativeBlock(("Info",)),
-        PluginBlock("user", fallback_groups=("Task", "Device")),
-        DeclarativeBlock(("Notify",)),
-        HostBlock("webhooks"),
-    )
     related_config: ClassVar = {}
 
     class DataFields(AccountRunFields, AccountRunStatusFields):
@@ -199,7 +189,6 @@ class M9AUserConfig(UserEntry):
         except Exception as exc:
             return str(exc)
 
-
     class Metadata(UserEntry.Info):
         name: Virtual[str] = None  # pyright: ignore[reportIncompatibleVariableOverride]
         enabled: Virtual[bool] = None  # pyright: ignore[reportIncompatibleVariableOverride]
@@ -259,11 +248,6 @@ class M9AConfig(ScriptEntry):
     DEFAULT_SCRIPT_NAME: ClassVar = "新 M9A 托管"
     USER_CONFIG_CLASS: ClassVar = M9AUserConfig
     DEFAULT_TASK_TIME_LIMIT_OVERRIDES: ClassVar = _M9A_TASK_TIME_LIMIT_OVERRIDES
-    ui_blocks = (
-        PluginBlock("script", fallback_groups=("Info", "Embedded", "Device", "Game", "Run")),
-        HostBlock("game_binding"),
-        DeclarativeBlock(("Update",)),
-    )
 
     class DeviceFields(ConfigGroup):
         AdbAddress: str = Field(

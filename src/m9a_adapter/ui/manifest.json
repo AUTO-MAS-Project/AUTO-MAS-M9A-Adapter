@@ -16,5 +16,8 @@
       }
     }
   },
-  "bindings": []
+  "bindings": [
+    { "surface": "script", "scriptType": "M9A", "page": "script" },
+    { "surface": "user", "scriptType": "M9A", "page": "user" }
+  ]
 }
