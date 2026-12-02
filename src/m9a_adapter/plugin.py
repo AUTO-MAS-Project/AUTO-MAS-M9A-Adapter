@@ -4,10 +4,8 @@
 
 """M9A 专项插件：登记 M9A 托管与账号类型，经项目服务登记托管属主 ``m9a_adapter``。
 
-托管生命周期钩子（保存前整理与加密、读账号前与新账号补默认队列、复制托管带视图、删除托管清视图）、
-按配置判定游戏类型与桌面分身都转调 ``lifecycle``；有运行没结束时 ``teardown_blockers`` 拒绝停用。
-属主是新形：本插件提供 ``maafw.owner.m9a_adapter.v1`` 下的 8 个属主操作（共用库 ``OwnerServiceMixin``），
-启用时经项目服务 ``owner_register`` 登记。
+插件启用时绑定配置集合信号，并用 ``owner_register`` 登记属主服务。
+``lifecycle`` 判定游戏类型与桌面分身能力。有运行任务时 ``teardown_blockers`` 拒绝停用。
 
 规则 L：本包任何位置（含函数体内）都不导入别的插件包（三块服务插件、通用 MFW、MSS）；要它们做的事一律经
 服务调（``services.client``）。两块库（``maafw_interface``、``maafw_native``）与专项共用库

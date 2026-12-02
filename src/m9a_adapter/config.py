@@ -20,14 +20,7 @@ from datetime import datetime
 from pathlib import Path as NativePath
 from typing import Annotated, ClassVar, Literal, Self
 
-from auto_mas_core import (
-    DeclarativeBlock,
-    HostBlock,
-    PluginBlock,
-    ScriptEntry,
-    UserEntry,
-    config_manager,
-)
+from auto_mas_core import ScriptEntry, UserEntry, config_manager
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigGroup,
@@ -84,13 +77,6 @@ class M9AUserConfig(UserEntry):
     「切换账号」任务（见 ``arrange.arrange_m9a_queue``）。
     """
 
-    ui_blocks = (
-        HostBlock("config_restore"),
-        DeclarativeBlock(("Info",)),
-        PluginBlock("user", fallback_groups=("Task", "Device")),
-        DeclarativeBlock(("Notify",)),
-        HostBlock("webhooks"),
-    )
     related_config: ClassVar = {}
 
     class DataFields(AccountRunFields, AccountRunStatusFields):
@@ -167,7 +153,7 @@ class M9AUserConfig(UserEntry):
         # 新队列的 keepUnchecked 标记随 JSON 原样保存；无标记的旧 false 实例仍隐藏。
         TaskSnapshot: JsonDictString = Field(
             default_factory=lambda: "{ }",
-            description="当前账号的任务快照，结构为 taskOrder/taskChecked/taskOptions/globalOptions， 可选 taskLabels（用户给某一份实例起的显示名，只影响界面显示）， 可选 taskSchedules（``{实例 id: {weekdays: [1..7]}}``，ISO 星期 1=周一，升序去重；只在本机今天的星期在其中时运行这一份，开跑建计划时判一次；七天全选即不限制、不写这一项，空表或非法值按不限制处理）； 除 globalOptions 外各键都是任务实例 id，同一个任务可以重复入队（见 MaaFWTaskSnapshot）； globalOptions 是全局选项的值，每个账号一份、所有任务共用。 默认的空快照在创建账号、读取账号与运行前按项目默认（预设或默认勾选）补成实打实的队列， 见 app/task/MaaFW/tools/embedded/default_snapshot.py",
+            description="当前账号的任务快照，结构为 taskOrder/taskChecked/taskOptions/globalOptions， 可选 taskLabels（用户给某一份实例起的显示名，只影响界面显示）， 可选 taskSchedules（``{实例 id: {weekdays: [1..7]}}``，ISO 星期 1=周一，升序去重；只在本机今天的星期在其中时运行这一份，开跑建计划时判一次；七天全选即不限制、不写这一项，空表或非法值按不限制处理）； 除 globalOptions 外各键都是任务实例 id，同一个任务可以重复入队（见 MaaFWTaskSnapshot）； globalOptions 是全局选项的值，每个账号一份、所有任务共用。 空快照在账号新增、旧配置加载、项目就绪或运行前按项目预设或默认勾选的任务补齐。",
         )
 
     Task: TaskFields = Field(default_factory=TaskFields)
@@ -266,13 +252,6 @@ class M9AConfig(ScriptEntry):
     DEFAULT_SCRIPT_NAME: ClassVar = "新 M9A 托管"
     USER_CONFIG_CLASS: ClassVar = M9AUserConfig
     DEFAULT_TASK_TIME_LIMIT_OVERRIDES: ClassVar = _M9A_TASK_TIME_LIMIT_OVERRIDES
-    ui_blocks = (
-        PluginBlock(
-            "script", fallback_groups=("Info", "Embedded", "Device", "Game", "Run")
-        ),
-        HostBlock("game_binding"),
-        DeclarativeBlock(("Update",)),
-    )
 
     class DeviceFields(ConfigGroup):
         AdbAddress: str = Field(

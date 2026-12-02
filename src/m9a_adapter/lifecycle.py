@@ -2,23 +2,7 @@
 #   Copyright © 2025-2026 AUTO-MAS Team
 #   SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""M9A 托管的生命周期钩子与按配置的托管声明（``plugin.Plugin`` 的钩子与 ``decl`` 转调这里）。
-
-内置时这些事由宿主的配置回调做（``build_maafw_config_handler`` + M9A 换掉的保存前准备）；插件形态下宿主经
-``ScriptAdapterPlugin`` 的五个托管生命周期钩子、``ScriptTypeDecl.game_kind`` / ``desktop_session`` 调进来，
-做的事与内置时逐项相同：
-
-- 保存账号前：整理受管任务（启动 / 切号 / 关闭）再加密密码（``config_hooks.prepare_m9a_user_update``）；
-- 读账号前、新建账号后：空任务队列按项目默认写成实打实的队列（``default_snapshot``）；
-- 复制托管：从源托管挂着的载荷给新托管物化视图，新视图记 M9A 属主；失败留给运行前重建（项目服务
-  ``script_cloned``）；
-- 删除托管：当场删掉它的视图（视图记着别的属主时不删），再起一轮运行池对账（项目服务
-  ``script_removed``）；
-- 游戏类型：托管显式选的 controller 是 ADB 就是模拟器，否则是客户端；判断不了返回 ``None``；
-- 桌面分身：实际生效的 controller 是 Win32 才支持。
-
-规则 L：本模块顶层只导入标准库；库在函数体内取，复制、删除托管经项目服务，不导入别的插件。
-"""
+"""从 M9A 的控制器和运行配置计算游戏类型与桌面分身能力。"""
 
 from __future__ import annotations
 
