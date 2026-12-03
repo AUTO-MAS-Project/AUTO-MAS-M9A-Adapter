@@ -15,11 +15,12 @@
 </template>
 
 <script setup lang="ts">
-import type { Panel } from '../../shared/bridge'
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { ControlOutlined } from '@ant-design/icons-vue'
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   selected: boolean
 }>()
 
@@ -27,7 +28,7 @@ const emit = defineEmits<{
   select: []
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 </script>
 
 <style scoped src="./maafwQueueRow.css"></style>

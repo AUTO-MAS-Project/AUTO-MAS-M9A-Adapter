@@ -16,15 +16,15 @@
 </template>
 
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed, ref } from 'vue'
 import { Marked } from 'marked'
-import type { Panel } from '../../shared/bridge'
 import { AppModal } from '@auto-mas/ui'
 import { buildMaaFWAssetUrl } from './maafwAsset'
 
 const props = withDefaults(
   defineProps<{
-    panel: Panel
+    panel: PluginPanelContext
     content?: string | null
     basePath?: string
   }>(),
@@ -165,7 +165,7 @@ const handleContentClick = (event: MouseEvent) => {
   if (!link?.href) return
 
   event.preventDefault()
-  props.panel.host.openExternal(link.href)
+  props.panel.openExternal(link.href)
 }
 </script>
 

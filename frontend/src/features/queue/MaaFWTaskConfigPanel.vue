@@ -30,7 +30,7 @@
         :ok-text="t('ok')"
         :cancel-text="t('cancel')"
         :disabled="disabled"
-        :loading="panel.working.value"
+        :loading="working"
         :confirm="() => emit('deleteSelectedTask')"
       >
         <template #icon>
@@ -91,7 +91,7 @@
         :ok-text="t('ok')"
         :cancel-text="t('cancel')"
         :disabled="disabled"
-        :loading="panel.working.value"
+        :loading="working"
         :confirm="() => emit('deleteSelectedTask')"
       >
         <template #icon>
@@ -114,10 +114,12 @@
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { useOperationFeedback } from '../../shared/operationFeedback'
 import { computed } from 'vue'
 import { ConfirmActionButton, NoData } from '@auto-mas/ui'
 import { DeleteOutlined } from '@ant-design/icons-vue'
-import type { Panel } from '../../shared/bridge'
 import type {
   MaaFWInterfacePreviewData,
   MaaFWTaskInfo,
@@ -133,7 +135,7 @@ import { describeMaaFWMissingTaskSettings } from './maafwTaskChanges'
 import { maafwDisplayedTaskWeekdays } from './maafwTaskSnapshot'
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   previewData: MaaFWInterfacePreviewData
   selectedTask?: MaaFWTaskInfo
   selectedTaskId: string
@@ -147,12 +149,13 @@ const props = defineProps<{
   disabled: boolean
   save: (values: Record<string, MaaFWTaskOptionValue>) => Promise<void>
 }>()
+const { working } = useOperationFeedback()
 
 const emit = defineEmits<{
   weekdaysUpdate: [taskId: string, weekdays: number[]]
   deleteSelectedTask: []
 }>()
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 const resolveMaaFWAssetUrl = (path?: string | null) =>
   buildMaaFWAssetUrl(props.previewData.path, path)
 const selectedTaskMeta = computed(() => {

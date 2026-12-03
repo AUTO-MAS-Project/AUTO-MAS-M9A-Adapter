@@ -35,8 +35,9 @@
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import type { MaaFWOptionInfo, MaaFWTaskOptionValue } from '../../shared/types'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import { getCheckboxCountState } from './maafwOptionConstraints'
@@ -48,7 +49,7 @@ import { resolveMaaFWCheckboxValue, resolveMaaFWChoiceValue } from './maafwOptio
  */
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   option: MaaFWOptionInfo
   /** 这个选项已存的值（没存时按默认 case 解析） */
   value: MaaFWTaskOptionValue | undefined
@@ -56,7 +57,7 @@ const props = defineProps<{
   basePath: string
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 
 const selectedCaseDescriptions = computed(() => {
   const { option, value } = props

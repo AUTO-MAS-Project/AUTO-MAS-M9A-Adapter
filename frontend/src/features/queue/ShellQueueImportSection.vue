@@ -97,10 +97,13 @@
 </template>
 
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
+import { useOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
+import { requestEditor } from '../../shared/requestEditor'
 import { computed, ref, useId } from 'vue'
 import { AppModal, NoData } from '@auto-mas/ui'
 import { ImportOutlined } from '@ant-design/icons-vue'
-import type { Panel } from '../../shared/bridge'
 import type {
   MaaFWShellInstanceImportItem,
   MaaFWShellInstanceItem,
@@ -110,14 +113,15 @@ import type { MaaFWQueueSource } from './maafwQueueSource'
 import MaaFWQueueChips from './MaaFWQueueChips.vue'
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   describe: (snapshot: MaaFWTaskSnapshot) => MaaFWQueueSource
   replace: (source: MaaFWQueueSource) => Promise<boolean>
   disabled: boolean
 }>()
 const emit = defineEmits<{ imported: [snapshot: MaaFWTaskSnapshot] }>()
 const { panel } = props
-const { t } = panel
+const { run } = useOperationFeedback()
+const t = panelTranslator(panel)
 
 const userGroupName = useId()
 const modalOpen = ref(false)
@@ -169,7 +173,7 @@ const canApply = computed(
 )
 
 async function readShell(path?: string) {
-  const result = await panel.request<{ data: MaaFWShellInstanceItem[] }>('POST', '/shell', { path })
+  const result = await requestEditor<{ data: MaaFWShellInstanceItem[] }>(panel, 'POST', '/shell', { path })
   instances.value = result.data
   pickedDir.value = path
   picked.value = (result.data.find(item => item.active) ?? result.data[0])?.id ?? ''
@@ -178,9 +182,9 @@ async function readShell(path?: string) {
 async function loadSources() {
   loading.value = true
   try {
-    await panel.run(async () => {
+    await run(async () => {
       await Promise.all([
-        panel.request<typeof users.value>('GET', '/queues').then(result => {
+        requestEditor<typeof users.value>(panel, 'GET', '/queues').then(result => {
           users.value = result
         }),
         readShell(),
@@ -209,11 +213,11 @@ function openDialog() {
 }
 
 async function pickDirectory() {
-  const path = await panel.pickPath('folder', pickedDir.value)
+  const { path } = await panel.pickPath({ mode: 'folder', defaultPath: pickedDir.value })
   if (!path) return
   loading.value = true
   try {
-    await panel.run(() => readShell(path))
+    await run(() => readShell(path))
   } finally {
     loading.value = false
   }
@@ -223,20 +227,20 @@ async function apply() {
   if (!canApply.value) return
   applying.value = true
   try {
-    await panel.run(async () => {
+    await run(async () => {
       if (sourceKind.value === 'users') {
         if (pickedUser.value && (await props.replace(pickedUser.value))) modalOpen.value = false
         return
       }
-      const { data } = await panel.request<{
+      const { data } = await requestEditor<{
         data: { result: MaaFWShellInstanceImportItem; snapshot?: MaaFWTaskSnapshot }
-      }>('POST', '/shell/apply', { instance: picked.value, path: pickedDir.value })
+      }>(panel, 'POST', '/shell/apply', { instance: picked.value, path: pickedDir.value })
       if (!data.result.success || !data.snapshot)
         throw new Error(data.result.error || t('shellFailed'))
       emit('imported', data.snapshot)
-      panel.announce('shellApplied')
+      panel.notify('success', t('shellApplied'))
       if (data.result.skipped?.length) {
-        panel.host.notify(
+        panel.notify(
           'warning',
           t('unavailableSkipped') + ': ' + data.result.skipped.join(', ')
         )

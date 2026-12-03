@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelTranslator } from '../../shared/translatePanel'
 import ConfigField from './ConfigField.vue'
-import type { Panel } from '../../shared/bridge'
 
-defineProps<{ panel: Panel }>()
+const props = defineProps<{ panel: PluginPanelContext }>()
+const t = panelTranslator(props.panel)
 </script>
 
 <template>
@@ -12,6 +14,6 @@ defineProps<{ panel: Panel }>()
     field="GameUpdateMode"
     kind="select"
     :choices="['Off', 'Check', 'AutoInstall']"
-    :hint="panel.t('gameUpdateModeHint')"
+    :hint="t('gameUpdateModeHint')"
   />
 </template>

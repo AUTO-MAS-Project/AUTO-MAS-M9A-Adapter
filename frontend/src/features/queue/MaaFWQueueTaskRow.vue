@@ -110,8 +110,9 @@
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { ConfirmActionButton } from '@auto-mas/ui'
 import {
   CloseOutlined,
@@ -128,7 +129,7 @@ import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
  * 模板根上不能放注释：开发模式下它也算一个节点，vuedraggable 要求每项只有一个根元素。
  */
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   title: string
   index?: number
   missing: boolean
@@ -154,7 +155,7 @@ const emit = defineEmits<{
   delete: []
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 
 // 星期的简称，周一到周日
 const WEEKDAY_SHORT_KEYS = [
