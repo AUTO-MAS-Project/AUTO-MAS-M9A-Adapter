@@ -163,6 +163,7 @@
   "plugins.m9a_adapter.panel.accountRecordHint": "「M9A プロジェクトでログイン」：ゲームアカウントを入力すると「アカウント切替」が自動で追加されます（公式サーバーのみ）。「MAS で bilibili サーバーにログイン」：ログイン記録に表示される完全なニックネームを入力します。アカウントの選択にのみ使われ、「アカウント切替」は追加されません",
   "plugins.m9a_adapter.panel.managedTaskWarning": "このキューには「アカウント切替」が {count} 件あります（アカウント {accounts}）。M9A では 1 アカウント = 1 ゲームアカウントです。{count} 個のアカウントに分けて（それぞれ上の「アカウント」に 1 つずつ入力）、これらのタスクをキューから削除してください。分けるまでこのアカウントは実行されません",
   "plugins.m9a_adapter.panel.managedTaskNotice": "「{tasks}」は上の情報をもとに MAS が自動で追加するため、キューに残す必要はありません（実行時も固定の順序で実行されます）。次にタスクキューを保存するか AUTO-MAS を再起動するとキューから外れます（アカウント切替の対象アカウントは上の「アカウント」に入ります）",
+  "plugins.m9a_adapter.user.config.Info.Tag.label": "アカウントタグ",
   "plugins.m9a_adapter.user.config.Info.Id.tip": "「M9A プロジェクトでログイン」：ゲームアカウントを入力すると「アカウント切替」が自動で追加されます（公式サーバーのみ）。「MAS で bilibili サーバーにログイン」：ログイン記録に表示される完全なニックネームを入力します。アカウントの選択にのみ使われ、「アカウント切替」は追加されません",
   "plugins.m9a_adapter.panel.accountRecordLabel": "アカウント",
   "plugins.m9a_adapter.panel.addTaskAbove": "上からタスクを追加してください",
