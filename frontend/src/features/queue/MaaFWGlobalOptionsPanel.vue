@@ -18,7 +18,8 @@
 </template>
 
 <script setup lang="ts">
-import type { Panel } from '../../shared/bridge'
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import TaskOptions from './TaskOptions.vue'
 import type { MaaFWInterfacePreviewData, MaaFWTaskOptionValue } from '../../shared/types'
 
@@ -27,7 +28,7 @@ import type { MaaFWInterfacePreviewData, MaaFWTaskOptionValue } from '../../shar
  * 任务配置里不再列它们。模板根上不放注释，父级要在它上面挂 v-show。
  */
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   previewData: MaaFWInterfacePreviewData
   /** 快照里的全局选项值（taskSnapshot.globalOptions） */
   globalOptions: Record<string, MaaFWTaskOptionValue>
@@ -36,7 +37,7 @@ const props = defineProps<{
   save: (values: Record<string, MaaFWTaskOptionValue>) => Promise<void>
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 </script>
 
 <style scoped>

@@ -133,8 +133,9 @@
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed, ref, watch } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { AppModal, NoData } from '@auto-mas/ui'
 import { EllipsisOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import type { MaaFWQueueSourceChip } from './maafwQueueSource'
@@ -149,7 +150,7 @@ import MaaFWQueueChips from './MaaFWQueueChips.vue'
  */
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   open: boolean
   disabled: boolean
   queueTemplates: QueueTemplateView[]
@@ -171,7 +172,7 @@ const emit = defineEmits<{
 
 type TemplateTab = 'mine' | 'presets'
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 
 const openModel = computed({
   get: () => props.open,
@@ -238,7 +239,7 @@ const submitName = () => {
 }
 
 const confirmDelete = async (name: string) => {
-  if (await props.panel.confirm(t('queueTemplateDeleteConfirm', { name }), true)) {
+  if ((await props.panel.confirm({ message: t('queueTemplateDeleteConfirm', { name }), danger: true })).confirmed) {
     emit('deleteQueueTemplate', name)
   }
 }

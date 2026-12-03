@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
+import { useOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
 import { computed, ref } from 'vue'
 import { FolderOpenOutlined } from '@ant-design/icons-vue'
 import { NoData } from '@auto-mas/ui'
@@ -7,7 +10,6 @@ import MaaFWOptionCaseLabel from './MaaFWOptionCaseLabel.vue'
 import MaaFWOptionNotes from './MaaFWOptionNotes.vue'
 import { buildMaaFWAssetUrl } from './maafwAsset'
 import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
-import type { Panel } from '../../shared/bridge'
 import { isCheckboxCaseLocked } from './maafwOptionConstraints'
 import {
   activeMaaFWNestedOptionGroups,
@@ -32,7 +34,7 @@ import type {
 
 type Values = Record<string, MaaFWTaskOptionValue>
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   options: readonly MaaFWOptionInfo[]
   names: readonly string[]
   basePath: string
@@ -44,7 +46,8 @@ const props = defineProps<{
 }>()
 
 const { panel } = props
-const { t } = panel
+const { run, disabled } = useOperationFeedback()
+const t = panelTranslator(panel)
 const searchQuery = ref('')
 const inputDrafts = ref<Record<string, string>>({})
 const passwordDrafts = ref<Record<string, string>>({})
@@ -94,7 +97,7 @@ function saveValue(option: MaaFWOptionInfo, value: MaaFWTaskOptionValue) {
 function changeCheckboxGroup(option: MaaFWOptionInfo, selected: unknown) {
   const next = Array.isArray(selected) ? selected.map(String) : []
   const ordered = option.cases.filter(item => next.includes(item.name)).map(item => item.name)
-  return panel.run(() => saveValue(option, ordered))
+  return run(() => saveValue(option, ordered))
 }
 
 function draftKey(optionName: string, fieldName: string) {
@@ -143,7 +146,7 @@ function commitTextField(option: MaaFWOptionInfo, field: MaaFWOptionInputInfo) {
     clearTextDraft(option, field)
     return
   }
-  return panel.run(async () => {
+  return run(async () => {
     await saveField(option, field, draft)
     clearTextDraft(option, field)
   })
@@ -153,7 +156,7 @@ function commitPasswordField(option: MaaFWOptionInfo, field: MaaFWOptionInputInf
   const key = draftKey(option.name, field.name)
   const draft = passwordDrafts.value[key]
   if (!draft) return
-  return panel.run(async () => {
+  return run(async () => {
     await saveField(option, field, draft)
     const next = { ...passwordDrafts.value }
     delete next[key]
@@ -162,13 +165,13 @@ function commitPasswordField(option: MaaFWOptionInfo, field: MaaFWOptionInputInf
 }
 
 function pick(option: MaaFWOptionInfo, field: MaaFWOptionInputInfo) {
-  return panel.run(async () => {
+  return run(async () => {
     const mode = maafwInputPathKind(field)
     if (!mode) return
-    const path = await panel.pickPath(
-      mode === 'directory' ? 'folder' : 'file',
-      fieldValue(option, field)
-    )
+    const { path } = await panel.pickPath({
+      mode: mode === 'directory' ? 'folder' : 'file',
+      defaultPath: fieldValue(option, field),
+    })
     if (path) {
       await saveField(option, field, path)
       clearTextDraft(option, field)
@@ -215,10 +218,10 @@ function nestedNames(option: MaaFWOptionInfo) {
         <a-radio-group
           v-if="option.type === 'switch'"
           :value="resolveMaaFWChoiceValue(option, values[option.name])"
-          :disabled="panel.disabled.value"
+          :disabled="disabled"
           class="m9a-option-radio-group"
           @change="
-            (e: { target: { value: string } }) => panel.run(() => saveValue(option, e.target.value))
+            (e: { target: { value: string } }) => run(() => saveValue(option, e.target.value))
           "
         >
           <a-radio v-for="item in option.cases" :key="item.name" :value="item.name">
@@ -229,10 +232,10 @@ function nestedNames(option: MaaFWOptionInfo) {
         <a-select
           v-else-if="isMaaFWChoiceOption(option)"
           :value="resolveMaaFWChoiceValue(option, values[option.name])"
-          :disabled="panel.disabled.value"
+          :disabled="disabled"
           :placeholder="t('pleaseChoose')"
           style="width: 100%"
-          @change="(val: unknown) => panel.run(() => saveValue(option, String(val ?? '')))"
+          @change="(val: unknown) => run(() => saveValue(option, String(val ?? '')))"
         >
           <a-select-option v-for="item in option.cases" :key="item.name" :value="item.name">
             <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
@@ -242,7 +245,7 @@ function nestedNames(option: MaaFWOptionInfo) {
         <template v-else-if="option.type === 'checkbox'">
           <a-checkbox-group
             :value="checked(option)"
-            :disabled="panel.disabled.value"
+            :disabled="disabled"
             class="m9a-option-checkbox-group"
             @change="(val: unknown) => changeCheckboxGroup(option, val)"
           >
@@ -288,7 +291,7 @@ function nestedNames(option: MaaFWOptionInfo) {
             <div v-if="field.password" class="m9a-inline-field">
               <a-input-password
                 :value="passwordDrafts[draftKey(option.name, field.name)] ?? ''"
-                :disabled="panel.disabled.value"
+                :disabled="disabled"
                 autocomplete="new-password"
                 :placeholder="
                   storedMaaFWInputFieldValue(values[option.name], field.name)
@@ -310,8 +313,8 @@ function nestedNames(option: MaaFWOptionInfo) {
                 type="link"
                 size="small"
                 danger
-                :disabled="panel.disabled.value"
-                @click="panel.run(() => saveField(option, field, ''))"
+                :disabled="disabled"
+                @click="run(() => saveField(option, field, ''))"
               >
                 {{ t('clear') }}
               </a-button>
@@ -320,12 +323,12 @@ function nestedNames(option: MaaFWOptionInfo) {
               <a-input
                 :value="currentTextValue(option, field)"
                 :placeholder="field.default || field.description || field.name"
-                :disabled="panel.disabled.value"
+                :disabled="disabled"
                 @update:value="(val: string) => setTextDraft(option, field, val)"
                 @blur="commitTextField(option, field)"
                 @press-enter="commitTextField(option, field)"
               />
-              <a-button :disabled="panel.disabled.value" @click="pick(option, field)">
+              <a-button :disabled="disabled" @click="pick(option, field)">
                 <template #icon><FolderOpenOutlined /></template>
                 {{ t('browse') }}
               </a-button>
@@ -334,7 +337,7 @@ function nestedNames(option: MaaFWOptionInfo) {
               v-else-if="isMaaFWIntegerInput(field) || isMaaFWDecimalInput(field)"
               :value="currentNumberValue(option, field)"
               :precision="isMaaFWIntegerInput(field) ? 0 : undefined"
-              :disabled="panel.disabled.value"
+              :disabled="disabled"
               class="m9a-number-field"
               @change="
                 (val: number | null) => setTextDraft(option, field, val === null ? '' : String(val))
@@ -345,16 +348,16 @@ function nestedNames(option: MaaFWOptionInfo) {
             <a-switch
               v-else-if="isMaaFWBooleanInput(field)"
               :checked="isMaaFWTruthyInputText(fieldValue(option, field))"
-              :disabled="panel.disabled.value"
+              :disabled="disabled"
               :checked-children="t('yes')"
               :un-checked-children="t('no')"
-              @change="(val: boolean) => panel.run(() => saveField(option, field, String(val)))"
+              @change="(val: boolean) => run(() => saveField(option, field, String(val)))"
             />
             <a-input
               v-else
               :value="currentTextValue(option, field)"
               :placeholder="field.default || field.description || field.name"
-              :disabled="panel.disabled.value"
+              :disabled="disabled"
               @update:value="(val: string) => setTextDraft(option, field, val)"
               @blur="commitTextField(option, field)"
               @press-enter="commitTextField(option, field)"

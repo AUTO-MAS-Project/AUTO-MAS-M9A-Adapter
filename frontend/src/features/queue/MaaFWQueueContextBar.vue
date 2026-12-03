@@ -19,8 +19,9 @@
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { isSupportedMaaFWControllerType } from '../../shared/types'
 import type { MaaFWInterfacePreviewData } from '../../shared/types'
 
@@ -30,14 +31,14 @@ import type { MaaFWInterfacePreviewData } from '../../shared/types'
  */
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   previewData: MaaFWInterfacePreviewData
   hiddenQueueTasks: string[]
   effectiveControllerName: string
   effectiveResourceName: string
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 
 const getDisplayName = (item: { name: string; label?: string | null }) => item.label || item.name
 
