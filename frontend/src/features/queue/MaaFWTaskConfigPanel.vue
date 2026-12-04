@@ -19,26 +19,16 @@
         <!-- 入口 | 分组：原来是队列行里的两个标签，挪到这里当副标题 -->
         <div class="selected-task-meta">{{ selectedTaskMeta }}</div>
       </div>
-      <!-- 删除放在标题行右侧的小按钮：右键菜单里也能删，这里不必是面板里最显眼的东西 -->
-      <ConfirmActionButton
-        risk="low"
-        tone="danger"
-        type="text"
-        size="small"
-        class="delete-task-button"
-        :title="t('deleteThisTask2')"
-        :ok-text="t('ok')"
-        :cancel-text="t('cancel')"
-        :disabled="disabled"
-        :loading="working"
-        :confirm="() => emit('deleteSelectedTask')"
-      >
-        <template #icon>
-          <DeleteOutlined />
-        </template>
-        {{ t('queueTaskDelete') }}
-      </ConfirmActionButton>
     </div>
+    <!-- 运行日在选项之前：多数任务每天跑，七天全勾时收成一行；前置任务与特调受管任务不受它影响，不显示 -->
+    <MaaFWTaskWeekdaysField
+      v-if="showWeekdays && selectedTask.entry !== 'MXU_PRETASK'"
+      :key="`weekdays-${selectedTaskId}`"
+      :weekdays="selectedWeekdays"
+      :disabled="disabled"
+      class="selected-task-weekdays"
+      @update="weekdays => emit('weekdaysUpdate', selectedTaskId, weekdays)"
+    />
     <!-- 按选中的实例重建：搜索词与没提交的草稿不带到下一个任务 -->
     <TaskOptions
       :key="selectedTaskId"
@@ -51,15 +41,6 @@
       :base-path="previewData.path"
       :save="save"
     />
-    <!-- 运行日排在选项后面：多数任务每天跑，七天全勾时收成一行；前置任务与特调受管任务不受它影响，不显示 -->
-    <MaaFWTaskWeekdaysField
-      v-if="showWeekdays && selectedTask.entry !== 'MXU_PRETASK'"
-      :key="`weekdays-${selectedTaskId}`"
-      :weekdays="selectedWeekdays"
-      :disabled="disabled"
-      class="selected-task-weekdays"
-      @update="weekdays => emit('weekdaysUpdate', selectedTaskId, weekdays)"
-    />
     <div v-if="selectedTask.description" class="selected-task-description">
       <div class="selected-task-description-label">
         {{ t('taskDescriptionLabel') }}
@@ -70,6 +51,25 @@
         :base-path="previewData.path"
       />
     </div>
+    <!-- 删除放在内容底部：危险操作不常驻标题行，与旧版位置一致 -->
+    <ConfirmActionButton
+      risk="low"
+      tone="danger"
+      type="text"
+      size="small"
+      class="delete-task-button"
+      :title="t('deleteThisTask2')"
+      :ok-text="t('ok')"
+      :cancel-text="t('cancel')"
+      :disabled="disabled"
+      :loading="working"
+      :confirm="() => emit('deleteSelectedTask')"
+    >
+      <template #icon>
+        <DeleteOutlined />
+      </template>
+      {{ t('queueTaskDelete') }}
+    </ConfirmActionButton>
   </div>
   <div v-else-if="selectedTaskId" class="task-option-panel">
     <div class="selected-task-header">
@@ -80,24 +80,6 @@
         </div>
         <div class="selected-task-meta">{{ t('missingTaskHint') }}</div>
       </div>
-      <ConfirmActionButton
-        risk="low"
-        tone="danger"
-        type="text"
-        size="small"
-        class="delete-task-button"
-        :title="t('deleteThisTask2')"
-        :ok-text="t('ok')"
-        :cancel-text="t('cancel')"
-        :disabled="disabled"
-        :loading="working"
-        :confirm="() => emit('deleteSelectedTask')"
-      >
-        <template #icon>
-          <DeleteOutlined />
-        </template>
-        {{ t('queueTaskDelete') }}
-      </ConfirmActionButton>
     </div>
     <div v-if="missingTaskSettings.length > 0" class="missing-task-settings">
       <div class="missing-task-settings-title">{{ t('missingTaskSettings') }}</div>
@@ -106,6 +88,25 @@
         <span class="missing-task-setting-value">{{ row.value }}</span>
       </div>
     </div>
+    <!-- 删除放在内容底部：危险操作不常驻标题行，与旧版位置一致 -->
+    <ConfirmActionButton
+      risk="low"
+      tone="danger"
+      type="text"
+      size="small"
+      class="delete-task-button"
+      :title="t('deleteThisTask2')"
+      :ok-text="t('ok')"
+      :cancel-text="t('cancel')"
+      :disabled="disabled"
+      :loading="working"
+      :confirm="() => emit('deleteSelectedTask')"
+    >
+      <template #icon>
+        <DeleteOutlined />
+      </template>
+      {{ t('queueTaskDelete') }}
+    </ConfirmActionButton>
   </div>
   <div v-else class="task-option-empty">
     <NoData :description="t('pickTaskLeftConfigure')" />
@@ -297,11 +298,11 @@ const missingTaskSettings = computed(() =>
 
 /* 标题行右侧的小号删除：标题再长也不把它挤下去 */
 .delete-task-button {
-  flex: none;
+  margin-top: 16px;
 }
 
 /* 运行日接在选项编辑器后面，间距同编辑器里各项之间 */
 .selected-task-weekdays {
-  margin-top: 16px;
+  margin-bottom: 16px;
 }
 </style>
