@@ -3,13 +3,13 @@
   <div v-if="showQueueContext" class="queue-context">
     <span class="queue-context-text">{{ queueContextText }}</span>
     <a-tooltip
-      v-if="hiddenQueueTaskNames.length > 0"
+      v-if="hiddenQueueTaskLabels.length > 0"
       placement="bottomLeft"
       :overlay-style="{ maxWidth: '360px' }"
     >
       <template #title>
         <div>{{ t('maafwHiddenTaskTooltip') }}</div>
-        <div v-for="name in hiddenQueueTaskNames" :key="name">{{ name }}</div>
+        <div v-for="label in hiddenQueueTaskLabels" :key="label">{{ label }}</div>
       </template>
       <span class="queue-context-hidden">
         {{ t('maafwHiddenTaskCount', { count: hiddenQueueTasks.length }) }}
@@ -42,7 +42,12 @@ const t = panelTranslator(props.panel)
 
 const getDisplayName = (item: { name: string; label?: string | null }) => item.label || item.name
 
-const hiddenQueueTaskNames = computed(() => [...new Set(props.hiddenQueueTasks)])
+// 总数按实例算，明细也要能对上：同名实例聚合成「名称 ×N」，只出现一次的不加后缀
+const hiddenQueueTaskLabels = computed(() => {
+  const counts = new Map<string, number>()
+  for (const name of props.hiddenQueueTasks) counts.set(name, (counts.get(name) ?? 0) + 1)
+  return Array.from(counts, ([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+})
 // 项目只有一种控制方式、一种资源时这行没有信息量，不显示（有隐藏的实例时照样显示）
 const showQueueContext = computed(() => {
   const data = props.previewData
