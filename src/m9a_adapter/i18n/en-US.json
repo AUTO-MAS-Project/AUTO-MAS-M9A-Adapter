@@ -258,5 +258,7 @@
   "plugins.m9a_adapter.panel.taskQueueConfiguration": "Task queue configuration",
   "plugins.m9a_adapter.panel.no": "No",
   "plugins.m9a_adapter.panel.pleaseChoose": "Select an option",
-  "plugins.m9a_adapter.panel.yes": "Yes"
+  "plugins.m9a_adapter.panel.yes": "Yes",
+  "plugins.m9a_adapter.scripts.type.M9A": "M9A",
+  "plugins.m9a_adapter.scripts.create.typeDesc.M9A": "Reverse: 1999 automation"
 }

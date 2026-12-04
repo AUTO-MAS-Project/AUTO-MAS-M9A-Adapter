@@ -258,5 +258,7 @@
   "plugins.m9a_adapter.panel.taskQueueConfiguration": "任务队列配置",
   "plugins.m9a_adapter.panel.no": "否",
   "plugins.m9a_adapter.panel.pleaseChoose": "请选择",
-  "plugins.m9a_adapter.panel.yes": "是"
+  "plugins.m9a_adapter.panel.yes": "是",
+  "plugins.m9a_adapter.scripts.type.M9A": "M9A脚本",
+  "plugins.m9a_adapter.scripts.create.typeDesc.M9A": "重返未来：1999 自动化脚本"
 }
