@@ -15,10 +15,16 @@
   </div>
 </template>
 
+<script lang="ts">
+import MarkdownIt from 'markdown-it'
+
+const markdown = new MarkdownIt({ html: true, linkify: true, breaks: true })
+markdown.linkify.set({ fuzzyLink: true })
+</script>
+
 <script setup lang="ts">
 import type { PluginPanelContext } from '@auto-mas/host'
 import { computed, ref } from 'vue'
-import { Marked } from 'marked'
 import { AppModal } from '@auto-mas/ui'
 import { buildMaaFWAssetUrl } from './maafwAsset'
 
@@ -34,15 +40,13 @@ const props = withDefaults(
   }
 )
 
-const markdown = new Marked({ breaks: true, async: false })
-
 const previewOpen = ref(false)
 const previewImage = ref('')
 
 const renderedHtml = computed(() => {
   const content = props.content?.trim()
   if (!content) return ''
-  return sanitizeHtml(markdown.parse(content, { async: false }))
+  return sanitizeHtml(markdown.render(content))
 })
 
 const allowedTags = new Set([
@@ -141,7 +145,7 @@ const sanitizeHtml = (html: string) => {
 
 const normalizeLinkUrl = (rawUrl: string) => {
   const value = rawUrl.trim()
-  if (/^https?:\/\//i.test(value)) return value
+  if (/^(https?:\/\/|mailto:)/i.test(value)) return value
   return ''
 }
 
