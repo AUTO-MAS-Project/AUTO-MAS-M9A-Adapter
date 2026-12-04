@@ -225,7 +225,7 @@ function nestedNames(option: MaaFWOptionInfo) {
           "
         >
           <a-radio v-for="item in option.cases" :key="item.name" :value="item.name">
-            <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
+            <MaaFWOptionCaseLabel :case-item="item" />
           </a-radio>
         </a-radio-group>
 
@@ -238,7 +238,7 @@ function nestedNames(option: MaaFWOptionInfo) {
           @change="(val: unknown) => run(() => saveValue(option, String(val ?? '')))"
         >
           <a-select-option v-for="item in option.cases" :key="item.name" :value="item.name">
-            <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
+            <MaaFWOptionCaseLabel :case-item="item" />
           </a-select-option>
         </a-select>
 
@@ -255,7 +255,7 @@ function nestedNames(option: MaaFWOptionInfo) {
               :value="item.name"
               :disabled="isCheckboxCaseLocked(option, checked(option), item.name)"
             >
-              <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
+              <MaaFWOptionCaseLabel :case-item="item" />
             </a-checkbox>
           </a-checkbox-group>
         </template>
@@ -366,10 +366,8 @@ function nestedNames(option: MaaFWOptionInfo) {
         </div>
 
         <MaaFWOptionNotes
-          :panel="panel"
           :option="option"
           :value="values[option.name]"
-          :base-path="basePath"
         />
 
         <div v-if="nestedNames(option).length" class="m9a-sub-options">

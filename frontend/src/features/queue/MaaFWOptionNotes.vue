@@ -20,7 +20,7 @@
     <MaaFWDescriptionView
       :panel="panel"
       :content="caseItem.description"
-      :base-path="basePath"
+      :base-path="basePath ?? ''"
       class="option-description"
     />
   </div>
@@ -29,19 +29,19 @@
     :panel="panel"
     v-if="option.description"
     :content="option.description"
-    :base-path="basePath"
+    :base-path="basePath ?? ''"
     class="option-description"
   />
 </template>
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
 import { computed } from 'vue'
 import type { MaaFWOptionInfo, MaaFWTaskOptionValue } from '../../shared/types'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import { getCheckboxCountState } from './maafwOptionConstraints'
 import { resolveMaaFWCheckboxValue, resolveMaaFWChoiceValue } from './maafwOptionValues'
+import { useMaaFWAssets } from './queuePanel'
 
 /**
  * 一个选项控件下方的说明：多选的勾选数要求（min_count / max_count）、选中 case 的说明、
@@ -49,15 +49,13 @@ import { resolveMaaFWCheckboxValue, resolveMaaFWChoiceValue } from './maafwOptio
  */
 
 const props = defineProps<{
-  panel: PluginPanelContext
   option: MaaFWOptionInfo
   /** 这个选项已存的值（没存时按默认 case 解析） */
   value: MaaFWTaskOptionValue | undefined
-  /** 说明里的图片按项目目录解析 */
-  basePath: string
 }>()
 
-const t = panelTranslator(props.panel)
+const { panel, basePath } = useMaaFWAssets()
+const t = panelTranslator(panel)
 
 const selectedCaseDescriptions = computed(() => {
   const { option, value } = props

@@ -34,16 +34,15 @@
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { MAAFW_WEEKDAYS } from './maafwTaskSnapshot'
+import { queuePanelKey } from './queuePanel'
 
 /**
  * 右栏「运行日」：样子照 MaaFWTaskOptionEditor 里的 checkbox 类型选项。七天全勾（每天跑，多数任务
  * 如此）时收成一行「运行日：每天」，点「修改」才展开八个勾；不是每天时直接展开。
  */
 const props = defineProps<{
-  panel: PluginPanelContext
   /** 显示的勾（ISO 星期，1=周一）：红灯时为空，绿灯时是存的运行日（没设过就是七天） */
   weekdays: number[]
   disabled?: boolean
@@ -54,7 +53,7 @@ const emit = defineEmits<{
   update: [weekdays: number[]]
 }>()
 
-const t = panelTranslator(props.panel)
+const t = panelTranslator(inject(queuePanelKey)!)
 
 const weekdayOptions = computed(() =>
   MAAFW_WEEKDAYS.map(value => ({ value, label: t('day' + value) }))

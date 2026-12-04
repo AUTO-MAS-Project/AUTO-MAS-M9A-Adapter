@@ -6,12 +6,12 @@
     </div>
     <TaskOptions
       :panel="panel"
-      :names="previewData.globalOption"
-      :options="previewData.options"
-      :values="globalOptions"
-      :controller="effectiveControllerName"
-      :resource="effectiveResourceName"
-      :base-path="previewData.path"
+      :names="preview.globalOption"
+      :options="preview.options"
+      :values="values"
+      :controller="controller"
+      :resource="resource"
+      :base-path="preview.path"
       :save="save"
     />
   </div>
@@ -19,25 +19,26 @@
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
+import { inject } from 'vue'
 import TaskOptions from './TaskOptions.vue'
 import type { MaaFWInterfacePreviewData, MaaFWTaskOptionValue } from '../../shared/types'
+import { queuePanelKey } from './queuePanel'
 
 /**
  * 任务队列右栏：选中左栏置顶的「全局选项」时显示。每个用户只设一次，队列里的所有任务共用；
  * 任务配置里不再列它们。模板根上不放注释，父级要在它上面挂 v-show。
  */
-const props = defineProps<{
-  panel: PluginPanelContext
-  previewData: MaaFWInterfacePreviewData
+defineProps<{
+  preview: MaaFWInterfacePreviewData
   /** 快照里的全局选项值（taskSnapshot.globalOptions） */
-  globalOptions: Record<string, MaaFWTaskOptionValue>
-  effectiveControllerName: string
-  effectiveResourceName: string
+  values: Record<string, MaaFWTaskOptionValue>
+  controller: string
+  resource: string
   save: (values: Record<string, MaaFWTaskOptionValue>) => Promise<void>
 }>()
 
-const t = panelTranslator(props.panel)
+const panel = inject(queuePanelKey)!
+const t = panelTranslator(panel)
 </script>
 
 <style scoped>

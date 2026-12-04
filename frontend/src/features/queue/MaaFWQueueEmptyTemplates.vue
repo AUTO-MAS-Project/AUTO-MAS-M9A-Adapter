@@ -4,7 +4,6 @@
     <template v-if="queueTemplates.length > 0">
       <div class="preset-group-title">{{ t('queueTemplateMine') }}</div>
       <MaaFWQueueCard
-        :panel="panel"
         v-for="template in queueTemplates"
         :key="template.name"
         kind="template"
@@ -29,13 +28,11 @@
       <!-- 列出来的预设都能应用（只有前置任务设置的也算）；只有不支持当前控制器的
            （PI v2.10.4）置灰、悬停说明，不隐藏 -->
       <MaaFWQueueCard
-        :panel="panel"
         v-for="template in presetTemplates"
         :key="template.preset.name"
         kind="preset"
         :title="template.preset.label || template.preset.name"
         :description="template.preset.description"
-        :base-path="basePath"
         :chips="template.chips"
         :disabled="template.unavailable"
       >
@@ -60,23 +57,21 @@
 </template>
 
 <script setup lang="ts">
+import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
+import { inject } from 'vue'
 import type { QueueTemplateView, PresetTemplateView } from './useQueueSources'
 import MaaFWQueueCard from './MaaFWQueueCard.vue'
+import { queuePanelKey } from './queuePanel'
 
 /**
  * 队列为空时队列框里的入口：我的模板与项目预设两组卡片，点「应用」交回页面替换队列。
  * 只管显示与交回动作。
  */
 
-const props = defineProps<{
-  panel: PluginPanelContext
-  disabled: boolean
+defineProps<{
   queueTemplates: QueueTemplateView[]
   presetTemplates: PresetTemplateView[]
-  /** 预设描述里的图片按项目目录解析 */
-  basePath: string
 }>()
 
 const emit = defineEmits<{
@@ -84,7 +79,8 @@ const emit = defineEmits<{
   applyPresetTemplate: [presetName: string]
 }>()
 
-const t = panelTranslator(props.panel)
+const t = panelTranslator(inject(queuePanelKey)!)
+const { disabled } = useOperationFeedback()
 </script>
 
 <style scoped>

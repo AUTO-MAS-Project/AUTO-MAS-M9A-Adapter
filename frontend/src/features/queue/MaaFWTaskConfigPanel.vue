@@ -53,7 +53,6 @@
     />
     <!-- 运行日排在选项后面：多数任务每天跑，七天全勾时收成一行；前置任务与特调受管任务不受它影响，不显示 -->
     <MaaFWTaskWeekdaysField
-      :panel="panel"
       v-if="showWeekdays && selectedTask.entry !== 'MXU_PRETASK'"
       :key="`weekdays-${selectedTaskId}`"
       :weekdays="selectedWeekdays"

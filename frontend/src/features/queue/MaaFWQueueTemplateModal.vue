@@ -30,7 +30,6 @@
     <template v-if="activeTab === 'mine'">
       <div v-if="queueTemplates.length > 0" class="preset-section-modal">
         <MaaFWQueueCard
-          :panel="panel"
           v-for="template in queueTemplates"
           :key="template.name"
           kind="template"
@@ -72,13 +71,11 @@
 
     <div v-else class="preset-section-modal">
       <MaaFWQueueCard
-        :panel="panel"
         v-for="template in presetTemplates"
         :key="template.preset.name"
         kind="preset"
         :title="template.preset.label || template.preset.name"
         :description="template.preset.description"
-        :base-path="basePath"
         :chips="template.chips"
         :disabled="template.unavailable"
       >
@@ -157,8 +154,6 @@ const props = defineProps<{
   presetTemplates: PresetTemplateView[]
   /** 「存为模板」要存的任务（当前队列去掉虚影与受管任务） */
   draft: MaaFWQueueSourceChip[]
-  /** 预设描述里的图片按项目目录解析 */
-  basePath?: string
 }>()
 
 const emit = defineEmits<{
