@@ -37,19 +37,17 @@
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
 import { BookOutlined, ThunderboltOutlined } from '@ant-design/icons-vue'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import MaaFWQueueChips from './MaaFWQueueChips.vue'
+import { useMaaFWAssets } from './queuePanel'
 
-const props = defineProps<{
-  panel: PluginPanelContext
+defineProps<{
   /** 项目预设用闪电图标，自定义模板用书本图标 */
   kind: 'preset' | 'template'
   title: string
   /** 预设的描述（interface 里写的，可能带图片，按项目目录解析） */
   description?: string | null
-  basePath?: string
   /** 模板：「N 个任务」 */
   taskCount?: number
   /** 模板：已失效的任务数，0 不显示 */
@@ -59,7 +57,8 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 
-const t = panelTranslator(props.panel)
+const { panel, basePath } = useMaaFWAssets()
+const t = panelTranslator(panel)
 </script>
 
 <style scoped>

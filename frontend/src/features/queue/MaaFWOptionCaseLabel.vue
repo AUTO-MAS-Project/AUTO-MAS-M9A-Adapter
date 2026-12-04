@@ -17,17 +17,16 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { buildMaaFWAssetUrl } from './maafwAsset'
+import { useMaaFWAssets } from './queuePanel'
 import type { MaaFWOptionCaseInfo } from '../../shared/types'
 import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
 
 const props = defineProps<{
   caseItem: MaaFWOptionCaseInfo
-  /** 图标按项目目录解析 */
-  basePath: string
 }>()
 
-const iconUrl = computed(() => buildMaaFWAssetUrl(props.basePath, props.caseItem.icon))
+const { assetUrl } = useMaaFWAssets()
+const iconUrl = computed(() => assetUrl(props.caseItem.icon))
 </script>
 
 <style scoped>

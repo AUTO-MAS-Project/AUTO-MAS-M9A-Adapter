@@ -16,11 +16,11 @@
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
+import { inject } from 'vue'
 import { ControlOutlined } from '@ant-design/icons-vue'
+import { queuePanelKey } from './queuePanel'
 
-const props = defineProps<{
-  panel: PluginPanelContext
+defineProps<{
   selected: boolean
 }>()
 
@@ -28,7 +28,7 @@ const emit = defineEmits<{
   select: []
 }>()
 
-const t = panelTranslator(props.panel)
+const t = panelTranslator(inject(queuePanelKey)!)
 </script>
 
 <style scoped src="./maafwQueueRow.css"></style>

@@ -19,6 +19,7 @@ import MaaFWTaskConfigPanel from './MaaFWTaskConfigPanel.vue'
 import ShellQueueImportSection from './ShellQueueImportSection.vue'
 import { useQueueSources } from './useQueueSources'
 import { buildMaaFWAssetUrl } from './maafwAsset'
+import { provideMaaFWAssets } from './queuePanel'
 import { queueCopyIndices, reorderVisibleQueue } from './maafwQueueOrder'
 import {
   buildMaaFWAddTaskMenuGroups,
@@ -74,6 +75,7 @@ const context = shallowRef<Context>()
 let contextRequest = 0
 const loadingContext = ref(true)
 const preview = computed(() => context.value?.preview ?? null)
+provideMaaFWAssets(panel, computed(() => preview.value?.path))
 const tasks = computed(() => new Map(preview.value?.tasks.map(task => [task.name, task])))
 const optionMap = computed(() => new Map(preview.value?.options.map(opt => [opt.name, opt])))
 const sourceSnapshot = computed(() => {
@@ -632,18 +634,14 @@ function commitLabel() {
               />
               <MaaFWQueueGlobalOptionsRow
                 v-if="hasGlobalOptions"
-                :panel="panel"
                 :selected="globalPanelActive"
                 @select="globalSelected = true"
               />
             </div>
             <MaaFWQueueEmptyTemplates
               v-if="!visibleOrder.length && (queueTemplates.length || presetTemplates.length)"
-              :panel="panel"
               :queue-templates="queueTemplates"
               :preset-templates="presetTemplates"
-              :base-path="preview.path"
-              :disabled="disabled"
               @apply-queue-template="applyTemplate"
               @apply-preset-template="applyPreset"
             />
@@ -673,10 +671,11 @@ function commitLabel() {
                 >
                   <template #item="{ element, index }">
                     <MaaFWQueueTaskRow
-                      :panel="panel"
-                      :title="taskTitle(element.id)"
-                      :index="copyIndices.get(element.id)"
-                      :missing="!taskFor(element.id)"
+                      :entry="{
+                        name: taskTitle(element.id),
+                        index: copyIndices.get(element.id) ?? null,
+                        missing: !taskFor(element.id),
+                      }"
                       :selected="!globalPanelActive && selected === element.id"
                       :skipped="snapshot.taskChecked[element.id] === false"
                       :disabled="disabled"
@@ -724,11 +723,10 @@ function commitLabel() {
             v-if="hasGlobalOptions"
             v-show="globalPanelActive"
             :key="'global-' + optionsRevision"
-            :panel="panel"
-            :preview-data="preview"
-            :global-options="snapshot.globalOptions ?? {}"
-            :effective-controller-name="controllerName"
-            :effective-resource-name="resourceName"
+            :preview="preview"
+            :values="snapshot.globalOptions ?? {}"
+            :controller="controllerName"
+            :resource="resourceName"
             :save="saveGlobalOptions"
           />
           <MaaFWTaskConfigPanel
@@ -760,7 +758,6 @@ function commitLabel() {
       :queue-templates="queueTemplates"
       :preset-templates="presetTemplates"
       :draft="draft"
-      :base-path="preview?.path"
       :disabled="disabled"
       @apply-queue-template="applyTemplate"
       @apply-preset-template="applyPreset"

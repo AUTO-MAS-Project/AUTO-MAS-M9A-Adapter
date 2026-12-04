@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="missing"
+    v-if="entry.missing"
     role="button"
     tabindex="0"
     class="task-row task-row-missing"
@@ -13,8 +13,8 @@
     <HolderOutlined class="task-drag-handle-disabled" aria-hidden="true" />
     <div class="task-main">
       <span class="task-title task-title-missing">
-        {{ title }}
-        <span v-if="index !== undefined" class="task-copy-index">#{{ index }}</span>
+        {{ entry.name }}
+        <span v-if="entry.index !== null" class="task-copy-index">#{{ entry.index }}</span>
       </span>
       <span class="task-missing-tag">{{ t('missingTaskTag') }}</span>
     </div>
@@ -62,8 +62,8 @@
     />
     <div class="task-main">
       <span class="task-title">
-        {{ title }}
-        <span v-if="index !== undefined" class="task-copy-index">#{{ index }}</span>
+        {{ entry.name }}
+        <span v-if="entry.index !== null" class="task-copy-index">#{{ entry.index }}</span>
       </span>
       <!-- 只在某几天跑的任务：标题后跟上是哪几天，每天跑的不加 -->
       <span v-if="weekdayNames.length > 0" class="task-weekdays">
@@ -111,8 +111,7 @@
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { ConfirmActionButton } from '@auto-mas/ui'
 import {
   CloseOutlined,
@@ -122,6 +121,7 @@ import {
   UpOutlined,
 } from '@ant-design/icons-vue'
 import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
+import { queuePanelKey } from './queuePanel'
 
 /**
  * 任务队列左栏的一行（普通任务或虚影），拖拽、右键菜单由队列分节统一处理。
@@ -129,10 +129,7 @@ import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
  * 模板根上不能放注释：开发模式下它也算一个节点，vuedraggable 要求每项只有一个根元素。
  */
 const props = defineProps<{
-  panel: PluginPanelContext
-  title: string
-  index?: number
-  missing: boolean
+  entry: { name: string; index: number | null; missing: boolean }
   selected: boolean
   /** 红灯（跳过） */
   skipped: boolean
@@ -143,7 +140,7 @@ const props = defineProps<{
   optionIssue: boolean
   /** 只在这几天跑（ISO 星期，1=周一）；每天跑、红灯或不受运行日影响时为 null */
   weekdays: number[] | null
-  iconUrl: string
+  iconUrl?: string
 }>()
 
 const emit = defineEmits<{
@@ -155,7 +152,7 @@ const emit = defineEmits<{
   delete: []
 }>()
 
-const t = panelTranslator(props.panel)
+const t = panelTranslator(inject(queuePanelKey)!)
 
 // 星期的简称，周一到周日
 const WEEKDAY_SHORT_KEYS = [
