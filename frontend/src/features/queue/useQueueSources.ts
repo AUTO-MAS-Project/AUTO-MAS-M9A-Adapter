@@ -122,7 +122,10 @@ export function useQueueSources({
   async function applyPreset(name: string) {
     const item = presetQueues.value.find(candidate => candidate.preset.name === name)
     if (!item?.queue || item.unavailable) return false
-    if (snapshot.value.taskOrder.length && !((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return false
+    // 预设会带上自己的全局选项，队列为空也可能覆盖用户已填的值
+    const overwritable =
+      snapshot.value.taskOrder.length > 0 || Object.keys(snapshot.value.globalOptions ?? {}).length > 0
+    if (overwritable && !((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return false
     const { queue, source } = item
     const next = buildProjectPresetAppliedSnapshot(
       queue.entries,
