@@ -52,24 +52,26 @@
       />
     </div>
     <!-- 删除放在内容底部：危险操作不常驻标题行，与旧版位置一致 -->
-    <ConfirmActionButton
-      risk="low"
-      tone="danger"
-      type="text"
-      size="small"
-      class="delete-task-button"
-      :title="t('deleteThisTask2')"
-      :ok-text="t('ok')"
-      :cancel-text="t('cancel')"
-      :disabled="disabled"
-      :loading="working"
-      :confirm="() => emit('deleteSelectedTask')"
-    >
-      <template #icon>
-        <DeleteOutlined />
-      </template>
-      {{ t('queueTaskDelete') }}
-    </ConfirmActionButton>
+    <div class="delete-task-zone">
+      <ConfirmActionButton
+        risk="low"
+        tone="danger"
+        type="text"
+        size="small"
+        class="delete-task-button"
+        :title="t('deleteThisTask2')"
+        :ok-text="t('ok')"
+        :cancel-text="t('cancel')"
+        :disabled="disabled"
+        :loading="working"
+        :confirm="() => emit('deleteSelectedTask')"
+      >
+        <template #icon>
+          <DeleteOutlined />
+        </template>
+        {{ t('queueTaskDelete') }}
+      </ConfirmActionButton>
+    </div>
   </div>
   <div v-else-if="selectedTaskId" class="task-option-panel">
     <div class="selected-task-header">
@@ -89,24 +91,26 @@
       </div>
     </div>
     <!-- 删除放在内容底部：危险操作不常驻标题行，与旧版位置一致 -->
-    <ConfirmActionButton
-      risk="low"
-      tone="danger"
-      type="text"
-      size="small"
-      class="delete-task-button"
-      :title="t('deleteThisTask2')"
-      :ok-text="t('ok')"
-      :cancel-text="t('cancel')"
-      :disabled="disabled"
-      :loading="working"
-      :confirm="() => emit('deleteSelectedTask')"
-    >
-      <template #icon>
-        <DeleteOutlined />
-      </template>
-      {{ t('queueTaskDelete') }}
-    </ConfirmActionButton>
+    <div class="delete-task-zone">
+      <ConfirmActionButton
+        risk="low"
+        tone="danger"
+        type="text"
+        size="small"
+        class="delete-task-button"
+        :title="t('deleteThisTask2')"
+        :ok-text="t('ok')"
+        :cancel-text="t('cancel')"
+        :disabled="disabled"
+        :loading="working"
+        :confirm="() => emit('deleteSelectedTask')"
+      >
+        <template #icon>
+          <DeleteOutlined />
+        </template>
+        {{ t('queueTaskDelete') }}
+      </ConfirmActionButton>
+    </div>
   </div>
   <div v-else class="task-option-empty">
     <NoData :description="t('pickTaskLeftConfigure')" />
@@ -241,9 +245,8 @@ const missingTaskSettings = computed(() =>
 
 .selected-task-description {
   margin: 20px 0 0;
-  padding: 16px 0 20px;
+  padding: 16px 0 0;
   border-top: 1px solid var(--ant-color-border-secondary);
-  border-bottom: 1px solid var(--ant-color-border-secondary);
 }
 
 .selected-task-description-label {
@@ -297,8 +300,14 @@ const missingTaskSettings = computed(() =>
 }
 
 /* 标题行右侧的小号删除：标题再长也不把它挤下去 */
+.delete-task-zone {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+
 .delete-task-button {
-  margin-top: 16px;
+  margin-top: 0;
 }
 
 /* 运行日接在选项编辑器后面，间距同编辑器里各项之间 */
