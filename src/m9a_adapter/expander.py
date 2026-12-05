@@ -13,9 +13,7 @@
 ``ScriptSkip``，整托管记「跳过」、不进管理器。管理器自己的运行前检查判成良性跳过（项目被占用、正在切
 版本），或账号全因停服维护跳过时，同样记成 L3 的跳过，免得 L3 收尾把它写成「完成」。
 
-宿主带两个钩子时接上：L2 送出取消之前的同步停止通知（``on_stop_requested``）转给管理器；声明
-``defer_game_session``，把宿主的 ``select_game_session`` 交给管理器当 ``after_config_lock``，由管理器在拿到
-托管锁、确认有可运行账号之后选定游戏。旧宿主上没有这两个钩子，行为照旧。
+声明 ``defer_game_session``，由管理器确认有可运行账号后再选定游戏会话。
 """
 
 from __future__ import annotations
@@ -54,16 +52,6 @@ class M9AExpander(UserExpander):
     #: 由管理器在确认有可运行账号之后选定游戏会话（原来 after_config_lock 那个位置）：没有可运行
     #: 账号就不占游戏、不排队
     defer_game_session = True
-
-    _manager: Any = None
-
-    def on_stop_requested(self) -> None:
-        """L2 送出取消之前同步通知：转给管理器（收尾里的运行后更新、环境确认按停止处理）。"""
-
-        manager = self._manager
-        if manager is not None:
-            manager.stopped_manually = True
-            manager._on_finalize_cancel_requested()
 
     async def check(self) -> Any:
         """项目正在更新（编辑页的「执行更新」整段占着视图）时良性跳过；其余交给管理器自己的检查。"""
@@ -116,7 +104,6 @@ class M9AExpander(UserExpander):
         if _DEFERRED_GAME_SESSION:
             # 拿到托管锁、确认有可运行账号之后由管理器调（同旧专项 lock_script_config 的约定）
             manager.after_config_lock = self.select_game_session
-        self._manager = manager
         # L2 收尾时复位（app/task/script_expander.py）
         self.script_info._manager_controls_users = True
         try:
@@ -128,7 +115,6 @@ class M9AExpander(UserExpander):
             ):
                 raise error
         finally:
-            self._manager = None
             await manager.callbacks.close()
             if self.task_info.mode == TaskMode.AUTO_PROXY:
                 manager.finalize_completion_details(self.script_info)

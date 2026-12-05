@@ -72,7 +72,6 @@ from maafw_adapter_kit.services import (
     PROJECT_FINISH,
     PROJECT_UPDATE_DISCOVER,
     PROJECT_UPDATE_UPDATE,
-    Operation,
     ProjectOpener,
     ProjectOpenResult,
     Reply,
@@ -197,10 +196,6 @@ class M9AManager(NotificationTaskBase):
         self.project_update_logs: list[str] = []
         self._auto_update_mode: AutoUpdateMode = "Off"
         # 项目服务（打开 / 更新 / 环境确认 / 收尾 / 发现更新）：过程输出经 _on_project_event 回来。
-        # 收尾期间用户点了停止（_on_finalize_cancel_requested）：在途的更新 / 环境确认经 _stop 停下，
-        # 之后才开始的带 stop_requested 开始（原来项目会话的 stop()）。
-        self._project_stop_requested = False
-        self._project_ops: set[Operation] = set()
         # 打开项目成功时的租约（``view_path`` / ``interface_path`` / ``version``），运行前自检用。
         self._project_lease: Mapping[str, Any] | None = None
         # 只有 main_task 正常跑完全部用户才置位；取消/崩溃路径不跑运行后更新。
@@ -533,47 +528,20 @@ class M9AManager(NotificationTaskBase):
             data=WSTaskNoticeData(level=level, message=message),
         )
 
-    def _on_finalize_cancel_requested(self) -> None:
-        """收尾期间用户点了停止：让运行后更新 / 环境确认按停止处理（原来项目会话的 stop()）。
-
-        同步执行、不等：在途的更新 / 环境确认经共用库 ``Operation.stop()`` 发 ``_stop``；之后才开始
-        的带 ``stop_requested`` 开始（:meth:`_project_operation`）。
-        """
-
-        self._project_stop_requested = True
-        for operation in list(self._project_ops):
-            operation.stop()
-        if self.inner_task is not None and not self._inner_finalized:
-            self.inner_task.stopped_manually = True
-            self.inner_task._on_finalize_cancel_requested()
-
-    def _stop_seen(self) -> bool:
-        """用户已经要求停止（停在主任务里，或收尾进行中又点了停止）。"""
-
-        return self.stopped_manually or self._project_stop_requested
-
     async def _project_operation(
         self, family: str, request: Mapping[str, Any]
     ) -> Reply:
-        """跑一个能被「收尾期间停止」停下的项目长操作（运行前 / 后更新、环境确认）。"""
-
-        operation = service_client("项目更新").operation(
-            family, on_event=self._on_project_event
+        """项目操作自行响应取消，等服务确认停止并关闭作业后再传播取消。"""
+        return await service_client("项目更新").run(
+            family, request, on_event=self._on_project_event
         )
-        if self._project_stop_requested:
-            operation.stop()
-        self._project_ops.add(operation)
-        try:
-            return await operation.run(request)
-        finally:
-            self._project_ops.discard(operation)
 
     async def _post_run_view_maintenance(self) -> None:
         """收尾项目：组同步（只在账号全部正常跑完时做）、写穿巡检、原生日志备份清理（项目服务
         ``finish_*``）。"""
 
         assert self.script_config is not None
-        sync_group = self._users_completed and not self._stop_seen()
+        sync_group = self._users_completed and not self.stopped_manually
         reply = await service_client("收尾项目").run(
             PROJECT_FINISH,
             finish_request(
@@ -753,6 +721,17 @@ class M9AManager(NotificationTaskBase):
                 if session is not None:
                     await session.release_account()
         self._users_completed = True
+        # 基类完成同一份保存、清理和汇报后，在可取消的主流程确认运行环境。
+        await self._run_final_task()
+        if (
+            self.execution.error is None
+            and self._post_run_env_confirm
+            and not self.stopped_manually
+        ):
+            try:
+                await self._ensure_project_environment("AfterRun")
+            except _ManagedRecordMissing as exc:
+                logger.warning(f"MFW 收尾时托管已不在，跳过运行环境确认：{exc}")
 
     async def _select_account_game(self, index: int, user_id: uuid.UUID) -> bool:
         """按账号选定游戏会话；选定失败时只把这个账号记异常并说明原因，返回 False。
@@ -967,17 +946,6 @@ class M9AManager(NotificationTaskBase):
                 maintenance_users=maintenance_users,
                 waiting_users=waiting_users,
             )
-
-        # 收尾组同步可能切到兄弟脚本已经更新的版本，报告发出后补充确认环境。
-        if not self._users_completed or self._stop_seen():
-            return
-        if self._post_run_env_confirm:
-            try:
-                await self._ensure_project_environment("AfterRun")
-            except _ManagedRecordMissing as exc:
-                # 收尾在保存账号配置并解锁之后：托管这时被删了，记一行、跳过这一步，不把本轮
-                # 结果改成异常（运行阶段读不到照旧抛）。旧路径拿手里的配置对象照常确认。
-                logger.warning(f"MFW 收尾时托管已不在，跳过运行环境确认：{exc}")
 
     async def _push_proxy_report(
         self,
