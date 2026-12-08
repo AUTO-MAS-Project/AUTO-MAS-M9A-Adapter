@@ -30,6 +30,9 @@
 2. 循环截图 + OCR：
 
    - 「隐私政策提示」弹层：找到唯一的「同意」按钮（中心点限定在屏幕中下部）就点它；
+   - 隐私同意后 SDK 可能再弹一层「正常进入」进入提示：认出唯一的「正常进入」按钮就点它
+     （同样受全局「同意哔哩哔哩用户协议」开关门禁），点完交回主循环沿用原有登出→选号→登录
+     →StartUp 路线，不直接进游戏，避免以当前已登录账号跑错号；
    - 「登录记录」面板：收起态先点右侧箭头展开列表，再按登录记录里显示的完整昵称匹配
      （双方只保留汉字、英文字母和数字后完整匹配，中心点限定在列表区域），唯一命中后点击，
      复核「登录」按钮与仍可见的昵称，最后点「登录」；
@@ -108,6 +111,9 @@ _SWITCH_OTHER = "切换其他账号"
 _AGREE_RE = re.compile(r"^同意$")
 _LOGIN_RE = re.compile(r"^登录$")
 _CONFIRM_RE = re.compile(r"^确认$")
+#: 隐私同意后哔哩哔哩 SDK 可能再弹一层「正常进入」进入提示；认出它点下去，沿用原有
+#: 登出→选号→登录→StartUp 路线，不另起进游戏分支（避免以当前账号直接进游戏跑错号）。
+_ENTER_NORMAL_RE = re.compile(r"^正常进入$")
 
 #: 标题页可读的 OCR 文字：「START」按钮（允许 OCR 漏掉首字母）与标题 logo 下的「REVERSE」
 #: 副标题（实机常只读到 ERSE）。登录面板与主界面都读不到这两处。
@@ -152,6 +158,10 @@ _ACCOUNT_X_RANGE = (0.40, 0.57)
 _ACCOUNT_Y_RANGE = (0.37, 0.70)
 #: 收起态账号卡片右侧的展开箭头（相对游戏画面宽高）。
 _EXPAND_POINT = (0.608, 0.43)
+#: 「正常进入」按钮中心点范围（相对屏幕宽高）：SDK 进入提示的按钮落在屏幕中部，
+#: 取较宽的中部区域兜住布局差异；文字按「正常进入」完整匹配，不会误认标题页的 START。
+_ENTER_NORMAL_X_RANGE = (0.30, 0.72)
+_ENTER_NORMAL_Y_RANGE = (0.45, 0.88)
 
 Box = tuple[int, int, int, int]
 
@@ -239,6 +249,18 @@ def _privacy_prompt(items: list[tuple[str, Box]]) -> bool:
     """隐私政策提示弹层：标题 OCR 常连成一整串（如「bilibili游戏隐私政策提示」），用包含匹配。"""
 
     return any(_PRIVACY_HINT in text for text, _ in items)
+
+
+def _normal_entry_buttons(items: list[tuple[str, Box]], frame: np.ndarray) -> list[Box]:
+    """「正常进入」进入提示的按钮（屏幕中部、文字完整匹配）；标题页的 START 不会命中。"""
+
+    return _pick(
+        items,
+        lambda text: bool(_ENTER_NORMAL_RE.match(text.strip())),
+        frame,
+        x_range=_ENTER_NORMAL_X_RANGE,
+        y_range=_ENTER_NORMAL_Y_RANGE,
+    )
 
 
 def _warning_like(items: list[tuple[str, Box]]) -> bool:
@@ -489,6 +511,36 @@ async def _agree_privacy(
     logger.info("已同意 B 服隐私政策提示")
     await asyncio.sleep(1.0)
     return await _ocr(device)
+
+
+async def _click_normal_entry(
+    device: _Device,
+    frame: np.ndarray,
+    items: list[tuple[str, Box]],
+    *,
+    progress: Progress | None,
+) -> None:
+    """点掉隐私同意后 SDK 再弹的「正常进入」进入提示，随后沿用原有登出→选号路线。
+
+    与自动同意隐私同一口径，复用全局「同意哔哩哔哩用户协议」开关（默认关闭）：开关没开时
+    不点、提示手动处理并停止本次登录，不新增第二份协议开关。按钮不唯一时响亮失败，
+    不拿「没认出来」当成功。点完不直接进游戏，交回主循环按原有路线继续（仍经登出选号）。
+    """
+
+    if not _if_agree_bilibili():
+        raise M9ALoginRequired(
+            "B 服登录失败：检测到「正常进入」进入提示，但未开启「托管Bilibili游戏隐私政策」；"
+            "请手动处理，或在「设置 → 功能设置 → 神秘入口」里打开该开关后重试"
+        )
+    buttons = _normal_entry_buttons(items, frame)
+    if len(buttons) != 1:
+        raise M9ALoginRequired(
+            "B 服登录失败：「正常进入」进入提示中未找到唯一的「正常进入」按钮"
+        )
+    await device.tap(buttons[0])
+    await _progress(progress, "已点击「正常进入」，继续 B 服登录流程")
+    logger.info("已点击 B 服「正常进入」进入提示")
+    await asyncio.sleep(1.0)
 
 
 async def _wait_foreground(
@@ -819,6 +871,12 @@ async def ensure_logged_in(
         frame, items = await _ocr(device)
         if _privacy_prompt(items):
             await _agree_privacy(device, frame, items, progress=progress)
+            unknown_since = None
+            title_polls = 0
+            continue
+        if _normal_entry_buttons(items, frame):
+            # 隐私同意后 SDK 可能再弹「正常进入」进入提示：点掉它，沿用原有登出→选号路线。
+            await _click_normal_entry(device, frame, items, progress=progress)
             unknown_since = None
             title_polls = 0
             continue
