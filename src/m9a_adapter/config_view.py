@@ -52,22 +52,22 @@ from m9a_adapter.config import M9AConfig
 # ---------------------------------------------------------------------------
 
 
-def client_executable_path(script: Any) -> Any:
+def client_executable_path(script: Any, *, device=None) -> Any:
     from auto_mas_core.host.task_client import client_executable_path as _host
 
-    return _host(script)
+    return _host(script, device=device)
 
 
-def client_launcher_path(script: Any) -> Any:
+def client_launcher_path(script: Any, *, device=None) -> Any:
     from auto_mas_core.host.task_client import client_launcher_path as _host
 
-    return _host(script)
+    return _host(script, device=device)
 
 
-def game_device_id(script: Any) -> Any:
+def game_device_id(script: Any, *, device=None) -> Any:
     from auto_mas_core.host.task_game import game_device_id as _host
 
-    return _host(script)
+    return _host(script, device=device)
 
 
 def game_is_emulator(script: Any) -> Any:
@@ -148,10 +148,10 @@ def emulator_target(script: Any) -> str:
     return game_target_id(script)
 
 
-def emulator_device(script: Any) -> str:
+def emulator_device(script: Any, *, device=None) -> str:
     """托管绑定的模拟器实例（``game_device_id``）。"""
 
-    return game_device_id(script)
+    return game_device_id(script, device=device)
 
 
 async def fill_default_snapshots(
@@ -206,7 +206,7 @@ def source_path(script: Any) -> str:
 
 
 def run_selection(
-    script: Any, interface_model: MaaFWInterface
+    script: Any, interface_model: MaaFWInterface, *, device=None
 ) -> tuple[str | None, str | None]:
     """``(交给建计划的 controller 名, 实际生效的 resource 名)``，口径见 ``resolve_run_selection``。
 
@@ -217,7 +217,9 @@ def run_selection(
     return resolve_run_selection(
         interface_model,
         configured_controller=str(script.Info.Controller or ""),
-        emulator_selected=game_is_emulator(script),
+        emulator_selected=game_is_emulator(script)
+        if device is None
+        else device.control.config.info.type == "emulator",
         configured_resource=str(script.Info.Resource or ""),
     )
 
@@ -324,7 +326,9 @@ def all_task_snapshots(script: Any) -> list[Any]:
     return script_task_snapshots(script)
 
 
-def desktop_spec(script: Any, *, for_close: bool = False) -> dict[str, Any]:
+def desktop_spec(
+    script: Any, *, for_close: bool = False, device=None
+) -> dict[str, Any]:
     """桌面游戏启停用到的配置原值（运行服务桌面游戏操作的 ``spec``，共用库 ``desktop_spec`` 组的
     字典），每个调用点现取。
 
@@ -338,14 +342,14 @@ def desktop_spec(script: Any, *, for_close: bool = False) -> dict[str, Any]:
     game_path_error: Exception | None = None
     launcher_path_error: Exception | None = None
     try:
-        raw = str(client_executable_path(script) or "").strip()
+        raw = str(client_executable_path(script, device=device) or "").strip()
         game_path = Path(raw) if raw else None
     except Exception as exc:
         if not for_close:
             raise
         game_path_error = exc
     try:
-        launcher_path = client_launcher_path(script)
+        launcher_path = client_launcher_path(script, device=device)
     except Exception as exc:
         if not for_close:
             raise
@@ -405,6 +409,10 @@ def runnable(user: Any) -> bool:
     """账号已启用、剩余天数没耗尽（管理器筛账号）。"""
 
     return bool(user.Info.Status and user.Info.RemainedDay != 0)
+
+
+def account_game_inherits(user: Any) -> bool:
+    return user.game.game_id == "@parent"
 
 
 def account_emulator_without_device(user: Any) -> bool:

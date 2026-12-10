@@ -5,8 +5,8 @@
 """M9A 账号保存前的准备：整理受管任务（启动 / 切号 / 关闭）再加密。
 
 - :func:`prepare_m9a_user_update`：先整理（:func:`settle_m9a_user_update`）、再加密，两步都在线程里做，先后
-  与通用的 ``user_update.prepare_user_update`` 相同。宿主带托管生命周期钩子时由插件的
-  ``prepare_user_update`` 钩子调用（``lifecycle``）；旧宿主上由账号配置类 ``M9AUserConfig.update()`` 调用。
+  与通用的 ``user_update.prepare_user_update`` 相同。账号配置类 ``M9AUserConfig.update()``
+  在提交任务快照前调用此函数。
 
 整理的口径是 ``managed.py`` 的规则（实现在 ``arrange.settle_m9a_snapshot``），这里只是外壳：从配置里取出
 interface、生效的资源名、登录方式和账号 ``Info``，调它，再把结果并回要写的数据。配置一律经 ``config_view`` 读写。
@@ -103,16 +103,18 @@ def settle_m9a_user_update(
 
 
 async def prepare_m9a_user_update(
-    script: Any, user: Any, *, data: dict[str, Any]
-) -> None:
-    """保存账号前原地准备快照补丁：先收归受管任务及账号，再加密任务和全局表里的密码。
+    script: Any,
+    user: Any,
+    *,
+    snapshot: Any,
+    incoming_info: dict[str, Any],
+) -> tuple[Any, dict[str, Any]]:
+    """整理任务快照和相关账号信息，再加密任务和全局表里的密码。
 
     配置的 stage / commit 留在调用方（``Config.update_user``）。
     """
 
-    task_data = data.get("Task")
-    if not isinstance(task_data, dict) or "TaskSnapshot" not in task_data:
-        return
+    data = {"Task": {"TaskSnapshot": snapshot}, "Info": dict(incoming_info)}
 
     # 整理要用的模块先在事件循环上导入，线程里不冷导入
     config_view, _, _ = _settle_modules()
@@ -124,12 +126,13 @@ async def prepare_m9a_user_update(
         user_config=user,
         data=data,
     )
-    task_data["TaskSnapshot"] = await asyncio.to_thread(
+    snapshot = await asyncio.to_thread(
         config_view.seal_task_snapshot,
         script_id,
         script,
-        task_data["TaskSnapshot"],
+        data["Task"]["TaskSnapshot"],
     )
+    return snapshot, data["Info"]
 
 
 __all__ = [

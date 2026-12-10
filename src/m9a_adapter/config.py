@@ -18,16 +18,11 @@ import warnings
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path as NativePath
-from typing import Annotated, ClassVar, Literal, Self, cast
+from typing import Annotated, ClassVar, Literal, Self
 
-from auto_mas_core import (
-    ScriptAdapterPlugin,
-    ScriptEntry,
-    UserEntry,
-)
+from auto_mas_core import ScriptEntry, UserEntry, config_manager
 from auto_mas_core.host.config import (
     ConfigCollection,
-    ConfigEntry,
     ConfigGroup,
     Virtual,
     collection,
@@ -69,9 +64,6 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
-# 宿主带不带托管生命周期钩子：带时保存前整理与加密由钩子 ``prepare_user_update`` 做（``plugin.py``），
-# 不带时（旧宿主）仍由账号配置类的 ``update()`` 兜着。同一个 SDK 版本号两种宿主都有，只能按能力判断。
-_HOST_HAS_LIFECYCLE_HOOKS = hasattr(ScriptAdapterPlugin, "on_script_cloned")
 
 # M9A 内置的按任务时限：只放比全局默认（TaskTimeLimit 45 分钟）更长的任务，和全局相同的不写，
 # 否则用户调大全局时限后这几个任务仍卡在旧值
@@ -161,7 +153,7 @@ class M9AUserConfig(UserEntry):
         # 新队列的 keepUnchecked 标记随 JSON 原样保存；无标记的旧 false 实例仍隐藏。
         TaskSnapshot: JsonDictString = Field(
             default_factory=lambda: "{ }",
-            description="当前账号的任务快照，结构为 taskOrder/taskChecked/taskOptions/globalOptions， 可选 taskLabels（用户给某一份实例起的显示名，只影响界面显示）， 可选 taskSchedules（``{实例 id: {weekdays: [1..7]}}``，ISO 星期 1=周一，升序去重；只在本机今天的星期在其中时运行这一份，开跑建计划时判一次；七天全选即不限制、不写这一项，空表或非法值按不限制处理）； 除 globalOptions 外各键都是任务实例 id，同一个任务可以重复入队（见 MaaFWTaskSnapshot）； globalOptions 是全局选项的值，每个账号一份、所有任务共用。 默认的空快照在创建账号、读取账号与运行前按项目默认（预设或默认勾选）补成实打实的队列， 见 app/task/MaaFW/tools/embedded/default_snapshot.py",
+            description="当前账号的任务快照，结构为 taskOrder/taskChecked/taskOptions/globalOptions， 可选 taskLabels（用户给某一份实例起的显示名，只影响界面显示）， 可选 taskSchedules（``{实例 id: {weekdays: [1..7]}}``，ISO 星期 1=周一，升序去重；只在本机今天的星期在其中时运行这一份，开跑建计划时判一次；七天全选即不限制、不写这一项，空表或非法值按不限制处理）； 除 globalOptions 外各键都是任务实例 id，同一个任务可以重复入队（见 MaaFWTaskSnapshot）； globalOptions 是全局选项的值，每个账号一份、所有任务共用。 空快照在账号新增、旧配置加载、项目就绪或运行前按项目预设或默认勾选的任务补齐。",
         )
 
     Task: TaskFields = Field(default_factory=TaskFields)
@@ -205,36 +197,58 @@ class M9AUserConfig(UserEntry):
         """向宿主提供账号启用状态（业务字段 ``Info.Status``）。"""
         return self.Info.Status
 
-    async def update(
-        self, other: ConfigEntry, *, check_visibility: bool = True
-    ) -> None:
-        """旧宿主上：保存前先整理受管任务再加密（``config_hooks.prepare_m9a_user_update``），再走基类提交。
-
-        宿主带托管生命周期钩子时这一步由钩子 ``prepare_user_update`` 在写入前做，这里直接走基类，
-        免得同一次保存整理、加密两遍。旧宿主不给插件类型绑配置回调，才挪到这里（照 MAA 专项的写法）。
-        """
-        if (
-            _HOST_HAS_LIFECYCLE_HOOKS
-            or not check_visibility
-            or "Task" not in other.model_fields_set
-        ):
-            await super().update(cast(Self, other), check_visibility=check_visibility)
+    async def update(self, other: Self, *, check_visibility: bool = True) -> None:
+        """整理并加密明确提交的任务快照，再原子写回账号配置。"""
+        if not check_visibility or "TaskSnapshot" not in other.Task.model_fields_set:
+            async with config_manager.transaction():
+                await super().update(other, check_visibility=check_visibility)
             return
-        from m9a_adapter.config_hooks import prepare_m9a_user_update
 
-        collection_ = self.parent
-        script = collection_.parent if collection_ is not None else None
-        # 只取补丁里明确给出的组和字段，避免默认值覆盖未提交的字段。
-        data = {
-            group: {field: values.__dict__[field] for field in values.model_fields_set}
-            for group in other.model_fields_set
-            if group in other._cfg_group_fields
-            and isinstance(values := other.__dict__[group], ConfigGroup)
-        }
-        await prepare_m9a_user_update(script, self, data=data)
-        await super().update(
-            type(self).model_validate(data), check_visibility=check_visibility
+        from .config_hooks import prepare_m9a_user_update as prepare_snapshot
+
+        users = self.parent
+        script = users.parent if users is not None else None
+        if not isinstance(script, M9AConfig):
+            raise ValueError("找不到账号所属托管")
+        old_snapshot = self.Task.TaskSnapshot
+        old_account = (self.Info.Id, self.Info.Notes, script.Run.LoginMode)
+        source = (
+            script.Info.Path,
+            script.Embedded.ImportedAt,
+            script.Info.Controller,
+            script.Info.Resource,
         )
+        snapshot, info_updates = await prepare_snapshot(
+            script,
+            self,
+            snapshot=other.Task.TaskSnapshot,
+            incoming_info={
+                name: getattr(other.Info, name)
+                for name in ("Id", "Notes")
+                if name in other.Info.model_fields_set
+            },
+        )
+        async with config_manager.transaction():
+            if (
+                self.deleted
+                or script.deleted
+                or self.Task.TaskSnapshot != old_snapshot
+                or (self.Info.Id, self.Info.Notes, script.Run.LoginMode) != old_account
+                or source
+                != (
+                    script.Info.Path,
+                    script.Embedded.ImportedAt,
+                    script.Info.Controller,
+                    script.Info.Resource,
+                )
+            ):
+                raise ValueError("项目或账号任务已变化，请刷新后重试")
+            other.Task.TaskSnapshot = snapshot
+            if info_updates:
+                for name, value in info_updates.items():
+                    setattr(other.Info, name, value)
+                other.Info = other.Info
+            await super().update(other, check_visibility=check_visibility)
 
 
 class M9AConfig(ScriptEntry):
