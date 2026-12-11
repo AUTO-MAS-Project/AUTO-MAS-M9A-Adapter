@@ -1247,7 +1247,8 @@ class M9AAccountRun(TaskExecuteBase):
         try:
             # ModAVD 实例：检查在宿主进程里调 adb（game_apk），改走 ``modavd adb``（ModAVD 的私有 server），
             # 不落到 5037；其余模拟器不接管
-            with _utils_game_apk.adb_runner_scope(await resolve_host_adb(self)):
+            host_adb = await resolve_host_adb(self)
+            with _utils_game_apk.adb_runner_scope(host_adb):
                 # 按需导入、按模块属性调：本包在导入期不拉起网络与 adb 相关模块
                 from m9a_adapter import game_update as m9a_game_update
 
@@ -1260,6 +1261,7 @@ class M9AAccountRun(TaskExecuteBase):
                     apk_dir=Path.cwd() / "data/GameApk",
                     if_auto_install=mode == "AutoInstall",
                     progress=report,
+                    host_adb=host_adb,
                 )
         except asyncio.CancelledError:
             point(self, "game_update", state="cancelled")

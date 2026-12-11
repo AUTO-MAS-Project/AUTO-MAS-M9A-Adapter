@@ -33,11 +33,15 @@ import re
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
+from auto_mas_core.host.utils import ProcessRunner, get_logger
 from auto_mas_core.host.utils import game_apk as _utils_game_apk
 from auto_mas_core.host.utils import game_update as _utils_game_update
-from auto_mas_core.host.utils import get_logger
+
+if TYPE_CHECKING:
+    from auto_mas_core.host.models_emulator import HostAdb
 
 logger = get_logger("M9A 游戏更新")
 
@@ -112,6 +116,34 @@ async def fetch_download_url() -> str | None:
     return url
 
 
+async def _is_mumu_store_install(
+    adb_path: Path | None,
+    adb_address: str,
+    package_name: str,
+    host_adb: HostAdb | None,
+) -> bool:
+    args = ("shell", "dumpsys", "package", package_name)
+    try:
+        if host_adb is not None:
+            code, output = await host_adb(*args, timeout=5)
+        else:
+            result = await ProcessRunner.run_process(
+                adb_path or "adb", "-s", adb_address, *args, timeout=5
+            )
+            code, output = result.returncode, result.stdout
+    except Exception as exc:
+        logger.debug(f"读取游戏安装来源失败: {exc}")
+        return False
+
+    if code != 0:
+        return False
+    match = re.search(r"(?m)^[ \t]*installerPackageName[ \t]*=[ \t]*(\S+)", output)
+    return match is not None and match[1] in (
+        "server-file-mumu-app-store",
+        "com.mumu.store",
+    )
+
+
 async def ensure_game_updated(
     *,
     adb_path: Path | None,
@@ -122,6 +154,7 @@ async def ensure_game_updated(
     apk_dir: Path,
     if_auto_install: bool,
     progress: Callable[[str], Awaitable[None]] | None = None,
+    host_adb: HostAdb | None = None,
 ) -> _utils_game_update.GameUpdateResult:
     """在下发第一个任务前确认官服客户端版本，必要时接管更新。
 
@@ -134,6 +167,7 @@ async def ensure_game_updated(
         apk_dir: 安装包下载目录。
         if_auto_install: 落后时是否由 MAS 自动下载并安装。
         progress: 进度回调，写进用户可见的运行日志。
+        host_adb: 可选的模拟器专用 ADB 通道，用于查询安装来源。
 
     Returns:
         GameUpdateResult: 检查结果；``NeedManualUpdate`` 表示本次不应继续代理。
@@ -194,7 +228,8 @@ async def ensure_game_updated(
         f"游戏客户端版本落后（已安装 {installed}，最新 {remote.version_name}）"
     )
     logger.info(
-        f"{outdated_text}；versionCode 本机 {installed_code}，官网 {remote.version_code}"
+        f"客户端已安装 {installed}，官网 {remote.version_name}；"
+        f"versionCode 本机 {installed_code}，官网 {remote.version_code}"
     )
 
     if (
@@ -202,12 +237,14 @@ async def ensure_game_updated(
         and remote.version_code is not None
         and installed_code > remote.version_code
     ):
-        # Android 不允许 versionCode 降级：其他渠道（如模拟器自带的应用中心）装的客户端
-        # versionCode 比官网包高时，官网包永远装不上，下了也白下
+        # Android 无法用这个官网包覆盖本机客户端，现有客户端仍可能正常启动。
+        source = "原安装渠道"
+        if await _is_mumu_store_install(adb_path, adb_address, package_name, host_adb):
+            source = "MuMu 应用中心"
         return _utils_game_update.GameUpdateResult(
-            "NeedManualUpdate",
-            f"{outdated_text}。本机客户端来自其他渠道（如模拟器自带的应用中心），"
-            "官网安装包无法覆盖安装，请在原渠道更新游戏后重试",
+            "Skipped",
+            f"官网安装包（{remote.version_name}）无法覆盖已安装的版本（{installed}），"
+            f"已跳过更新并继续托管。可在{source}检查更新。",
         )
 
     if not if_auto_install:
