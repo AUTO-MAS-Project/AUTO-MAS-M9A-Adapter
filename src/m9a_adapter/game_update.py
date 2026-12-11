@@ -122,7 +122,7 @@ async def _is_mumu_store_install(
     package_name: str,
     host_adb: HostAdb | None,
 ) -> bool:
-    args = ("shell", "pm", "list", "packages", "-i", package_name)
+    args = ("shell", "dumpsys", "package", package_name)
     try:
         if host_adb is not None:
             code, output = await host_adb(*args, timeout=5)
@@ -135,10 +135,12 @@ async def _is_mumu_store_install(
         logger.debug(f"读取游戏安装来源失败: {exc}")
         return False
 
-    # Android 的包名筛选按子串匹配，需要核对返回的是目标包。
-    return code == 0 and any(
-        line.split() == [f"package:{package_name}", "installer=com.mumu.store"]
-        for line in output.splitlines()
+    if code != 0:
+        return False
+    match = re.search(r"(?m)^[ \t]*installerPackageName[ \t]*=[ \t]*(\S+)", output)
+    return match is not None and match[1] in (
+        "server-file-mumu-app-store",
+        "com.mumu.store",
     )
 
 
