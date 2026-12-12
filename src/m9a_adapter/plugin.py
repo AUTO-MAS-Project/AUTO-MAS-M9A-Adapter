@@ -4,7 +4,7 @@
 
 """M9A 专项插件：登记 M9A 托管与账号类型，经项目服务登记托管属主 ``m9a_adapter``。
 
-插件启用时绑定配置集合信号，并用 ``owner_register`` 登记属主服务。
+插件启用时绑定配置集合信号，由宿主随插件启停装卸属主服务。
 ``lifecycle`` 判定游戏类型与桌面分身能力。有运行任务时 ``teardown_blockers`` 拒绝停用。
 
 规则 L：本包任何位置（含函数体内）都不导入别的插件包（三块服务插件、通用 MFW、MSS）；要它们做的事一律经
@@ -25,12 +25,6 @@ from maafw_adapter_kit.owner_entry import (
     OwnerServiceMixin,
     owner_provides,
     owner_service_prefix,
-)
-from maafw_adapter_kit.services import (
-    PROJECT_OWNER_REGISTER,
-    PROJECT_OWNER_UNREGISTER,
-    owner_register_request,
-    owner_unregister_request,
 )
 
 from . import lifecycle
@@ -85,7 +79,6 @@ router.include_router(
 
 
 class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
-    _owner_registered = False
     script_type_key = "M9A"
     requires = REQUIRES
     provides_services = owner_provides(M9A_OWNER)
@@ -115,16 +108,9 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         M9AUserConfig.related_config = refs
 
     async def on_enable(self) -> None:
-        # 先绑槽：管理器、外壳从这里现取服务
+        # 只有启用成功后宿主才会发布 provides_services，失败时不会留下属主登记。
         SLOT.bind(self.services)
         try:
-            # 生命周期钩子里只试一次；登记不上（属主名冲突等）启用失败，同原来直接登记时
-            reply = await client("on_enable").call_once(
-                PROJECT_OWNER_REGISTER,
-                owner_register_request(M9A_OWNER, OWNER_SERVICE),
-            )
-            reply.expect_ok()
-            self._owner_registered = True
             self._disconnect_config_signals = bind_config_signals(
                 Config.ScriptConfig,
                 M9AConfig,
@@ -144,7 +130,7 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         await self._release_bindings()
 
     async def on_teardown(self) -> None:
-        # 退出时宿主不再调用 on_disable，已密封的项目服务自行清理属主。
+        # 退出时宿主不再调用 on_disable，仍须解绑本实例的信号和服务槽。
         await self._release_bindings()
 
     async def _release_bindings(self) -> None:
@@ -154,21 +140,7 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
             if disconnect := getattr(self, "_disconnect_config_signals", None):
                 disconnect()
                 self._disconnect_config_signals = None
-            # 项目服务已经不在就不用注销（同原来 services.get 拿不到时跳过）
-            if (
-                self._owner_registered
-                and self.services.get(PROJECT_OWNER_UNREGISTER) is not None
-            ):
-                try:
-                    reply = await client("on_disable").call_once(
-                        PROJECT_OWNER_UNREGISTER, owner_unregister_request(M9A_OWNER)
-                    )
-                    if reply.failed:
-                        logger.warning(f"M9A 专项注销属主失败：{reply.message}")
-                except Exception as exc:  # noqa: BLE001 - 停用不因注销失败中断
-                    logger.warning(f"M9A 专项注销属主失败：{exc}")
         finally:
-            self._owner_registered = False
             SLOT.unbind()
 
     async def teardown_blockers(self) -> list[str]:

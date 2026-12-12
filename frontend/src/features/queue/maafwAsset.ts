@@ -1,5 +1,5 @@
 const panelScript = document.currentScript as HTMLScriptElement | null
-const assetEndpoint = new URL('/api/scripts/maafw/asset', panelScript?.src || document.baseURI)
+const assetEndpoint = new URL('/api/plugin/maafw_project_update/maafw/asset', panelScript?.src || document.baseURI)
 
 export function buildMaaFWAssetUrl(root: string | undefined, rawPath?: string | null) {
   const value = rawPath?.trim()

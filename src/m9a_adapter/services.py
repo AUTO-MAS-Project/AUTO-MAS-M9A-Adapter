@@ -12,7 +12,7 @@
 """
 
 from maafw_adapter_kit.services import (
-    ADAPTER_REQUIRES,
+    ADAPTER_SERVICE_REQUIRES,
     PROJECT_MANAGED_FIND,
     PROJECT_PEEK_OPS,
     SHELL_IMPORT_OPS,
@@ -26,7 +26,7 @@ PLUGIN_ID = "m9a_adapter"
 SLOT = ServiceSlot(PLUGIN_ID)
 
 REQUIRES = (
-    *ADAPTER_REQUIRES,
+    *ADAPTER_SERVICE_REQUIRES,
     *PROJECT_PEEK_OPS,
     *(operation for operation in SHELL_IMPORT_OPS if operation != PROJECT_MANAGED_FIND),
 )
