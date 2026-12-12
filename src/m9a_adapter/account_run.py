@@ -28,26 +28,25 @@ import tempfile
 import time
 import uuid
 from contextlib import suppress
+from contextvars import copy_context
 from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from auto_mas_core.adapters.script import begin_attempt, game_update_result, point
-from auto_mas_core.host.core import Notify, Publisher
+from auto_mas_core.host.core import Notify
 from auto_mas_core.host.core_notify_task_content import (
     NOTIFY_SCREENSHOT_LIMIT,
     prepare_screenshot_images,
     screenshot_entries,
 )
-from auto_mas_core.host.core_ws import protocol
 from auto_mas_core.host.models_emulator import DeviceBase, DeviceInfo
 from auto_mas_core.host.models_notification import LocalNotice
 from auto_mas_core.host.models_schema import (
     HistoryAttachmentInput,
     HistorySnapshotStatistic,
     HistoryWrite,
-    WSTaskNoticeData,
 )
 from auto_mas_core.host.models_task import LogRecord, ScriptItem, TaskExecuteBase
 from auto_mas_core.host.services import execute_script_task
@@ -55,6 +54,7 @@ from auto_mas_core.host.task_emulator_core import close_emulator, resolve_host_a
 from auto_mas_core.host.utils import UTC4, get_logger, power
 from auto_mas_core.host.utils import game_apk as _utils_game_apk
 from auto_mas_core.host.utils_common_process_scope import current_process_scope
+from auto_mas_core.services import run_in_worker
 from maafw_adapter_kit.attempt_ledger import MaaFWAttemptLedger
 from maafw_adapter_kit.device_state import (
     MaaFWAdbDeviceState,
@@ -428,24 +428,15 @@ class M9AAccountRun(TaskExecuteBase):
                 # 线程里调运行服务的同步操作（desktop_check）：解析器在这里于事件循环上取好，线程里
                 # 每次调用、每次重试都经它现取服务
                 thread_client = self._thread_client()
-                build_task = asyncio.create_task(
-                    asyncio.to_thread(
-                        self._load_run_state_for_check, thread_client, send_plan_log
+                # 工作线程需要继承当前桌面分身和进程作用域。
+                state = await run_in_worker(
+                    partial(
+                        copy_context().run,
+                        self._load_run_state_for_check,
+                        thread_client,
+                        send_plan_log,
                     )
                 )
-                try:
-                    state = await asyncio.shield(build_task)
-                except asyncio.CancelledError:
-                    while not build_task.done():
-                        try:
-                            await asyncio.shield(build_task)
-                        except asyncio.CancelledError:
-                            continue
-                        except Exception:
-                            break
-                    with suppress(Exception):
-                        build_task.result()
-                    raise
                 (
                     self.interface_model,
                     self.base_run_plan,
@@ -471,8 +462,10 @@ class M9AAccountRun(TaskExecuteBase):
                 return MAINTENANCE_SKIP_MESSAGE
 
             if self.run_plan.controllerType == "Adb":
-                emulator_id = config_view.emulator_target(self.script_config)
-                emulator_index = config_view.emulator_device(self.script_config)
+                emulator_id = config_view.emulator_target(self.cur_user_config)
+                emulator_index = config_view.emulator_device(
+                    self.cur_user_config, device=self.device
+                )
                 if emulator_id == "-" or emulator_index in ("", "-"):
                     await self.cur_user_item.set_state(status="异常")
                     return (
@@ -532,15 +525,11 @@ class M9AAccountRun(TaskExecuteBase):
             )
             # 项目被占用不逐个弹窗
             if self.cur_user_item.status == "异常" and not self.project_busy_skipped:
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=(
-                            f"账号 {self.cur_user_item.name} 检查未通过: "
-                            f"{self.check_result}"
-                        ),
+                await self.send_notice(
+                    level="error",
+                    message=(
+                        f"账号 {self.cur_user_item.name} 检查未通过: "
+                        f"{self.check_result}"
                     ),
                 )
             if self.maintenance_skipped or self.project_busy_skipped:
@@ -663,11 +652,7 @@ class M9AAccountRun(TaskExecuteBase):
                     )
                     if self.cur_user_log is not None:
                         await self.cur_user_log.set_state(status=message)
-                    await Publisher.send(
-                        id=self.task_info.task_id,
-                        type=protocol.TASK_NOTICE,
-                        data=WSTaskNoticeData(level="error", message=message),
-                    )
+                    await self.send_notice(level="error", message=message)
                     with suppress(Exception):
                         title, text, ticker = game_update_notice_text(
                             self.cur_user_item.name, message
@@ -696,11 +681,7 @@ class M9AAccountRun(TaskExecuteBase):
                     )
                 if self.cur_user_log is not None:
                     await self.cur_user_log.set_state(status=message)
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(level="error", message=message),
-                )
+                await self.send_notice(level="error", message=message)
                 if not verdict.retry:
                     break
                 previous_failure = message
@@ -936,13 +917,9 @@ class M9AAccountRun(TaskExecuteBase):
         logger.exception(f"MaaFW 内置运行任务出现异常: {e}")
         await self._mark_user_crashed(e)
         try:
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type=protocol.TASK_NOTICE,
-                data=WSTaskNoticeData(
-                    level="error",
-                    message=f"MaaFW 内置运行任务出现异常: {e}",
-                ),
+            await self.send_notice(
+                level="error",
+                message=f"MaaFW 内置运行任务出现异常: {e}",
             )
         except Exception:
             pass
@@ -1002,7 +979,9 @@ class M9AAccountRun(TaskExecuteBase):
             # MAS 管不管启动游戏、管的话缺什么配置（运行服务的同步操作 desktop_check，读盘）
             checked = thread_client.call_sync(
                 RUNNER_DESKTOP_CHECK,
-                desktop_check_request(config_view.desktop_spec(self.script_config)),
+                desktop_check_request(
+                    config_view.desktop_spec(self.script_config, device=self.device)
+                ),
             )
             if checked.failed:
                 raise RuntimeError(checked.message)
@@ -1022,7 +1001,7 @@ class M9AAccountRun(TaskExecuteBase):
         )
         selected_preset = config_view.selected_preset(self.cur_user_config)
         controller_name, resource_name = config_view.run_selection(
-            self.script_config, interface_model
+            self.script_config, interface_model, device=self.device
         )
         effective_preset = (
             selected_preset if selected_preset and not task_snapshot else None
@@ -1109,8 +1088,10 @@ class M9AAccountRun(TaskExecuteBase):
         if plan.controllerType == "Adb":
             state = self._adb_state
             address, device_info = await self._resolve_adb_address()
-            emulator_id = str(config_view.emulator_target(self.script_config) or "")
-            device_uid = config_view.emulator_device(self.script_config)
+            emulator_id = str(config_view.emulator_target(self.cur_user_config) or "")
+            device_uid = config_view.emulator_device(
+                self.cur_user_config, device=self.device
+            )
             # M9A 总有运行前登录：宿主没定下 adb 路径、又有地址时总去问 Toolkit（不看登录方式）
             paths = self._dispatched(
                 await runner.call(
@@ -1124,6 +1105,7 @@ class M9AAccountRun(TaskExecuteBase):
                         host_adb_path=state.adb_path,
                         ask_toolkit="if_unresolved",
                     ),
+                    device=self.device,
                 )
             )
             state.adb_path = paths.get("host_adb_path")
@@ -1150,6 +1132,7 @@ class M9AAccountRun(TaskExecuteBase):
                         configured_screencap_methods=screencap_methods,
                         configured_input_methods=input_methods,
                     ),
+                    device=self.device,
                 )
             )
             state.profile = dict(configured["profile"])
@@ -1194,7 +1177,9 @@ class M9AAccountRun(TaskExecuteBase):
         if self.emulator_manager is None:
             raise RuntimeError("当前 controller 需要 ADB，请在托管管理页选择模拟器")
 
-        emulator_index = config_view.emulator_device(self.script_config)
+        emulator_index = config_view.emulator_device(
+            self.cur_user_config, device=self.device
+        )
         if emulator_index in ("", "-"):
             raise RuntimeError("当前 controller 需要 ADB，请在托管管理页选择模拟器实例")
 
@@ -1404,7 +1389,7 @@ class M9AAccountRun(TaskExecuteBase):
             extra_env=extra_env,
             # 桌面分身目标由运行服务在这次调用里读（current ContextVar）；ModAVD 给模拟器 id
             avd_emulator_id=(
-                str(config_view.emulator_target(self.script_config) or "")
+                str(config_view.emulator_target(self.cur_user_config) or "")
                 if profile is not None and profile.get("emulator_type") == "avd"
                 else None
             ),
@@ -1429,7 +1414,7 @@ class M9AAccountRun(TaskExecuteBase):
         )
         self._plan_op = operation
         try:
-            reply = await operation.run(request)
+            reply = await operation.run(request, device=self.device)
         finally:
             if self._plan_op is operation:
                 self._plan_op = None
@@ -1449,7 +1434,8 @@ class M9AAccountRun(TaskExecuteBase):
         """脚本专用 adb server 的进程环境（``host_client.script_adb_env``）。"""
 
         return await script_adb_env(
-            self.emulator_manager, config_view.emulator_device(self.script_config)
+            self.emulator_manager,
+            config_view.emulator_device(self.cur_user_config, device=self.device),
         )
 
     def _on_service_log(
@@ -1685,7 +1671,7 @@ class M9AAccountRun(TaskExecuteBase):
         fields = self._controller_fields()
         request = desktop_launch_request(
             self._require_account(),
-            config_view.desktop_spec(self.script_config),
+            config_view.desktop_spec(self.script_config, device=self.device),
             fields["controller"],
         )
         request["controller_name"] = fields["controller_name"]
@@ -1809,7 +1795,9 @@ class M9AAccountRun(TaskExecuteBase):
         reply = await self._quit_game(
             desktop_quit_request(
                 self._account,
-                config_view.desktop_spec(self.script_config, for_close=True),
+                config_view.desktop_spec(
+                    self.script_config, for_close=True, device=self.device
+                ),
                 mode="retry",
             )
         )
@@ -1825,7 +1813,9 @@ class M9AAccountRun(TaskExecuteBase):
         fields = self._controller_fields()
         request = desktop_quit_request(
             self._account,
-            config_view.desktop_spec(self.script_config, for_close=True),
+            config_view.desktop_spec(
+                self.script_config, for_close=True, device=self.device
+            ),
             mode="final",
             controller=fields["controller"],
             controller_type=plan.controllerType if plan is not None else None,
@@ -2180,8 +2170,8 @@ class M9AAccountRun(TaskExecuteBase):
                 has_missing=bool(self.missing_task_names),
                 maintenance=self._is_maintenance_skip(),
             )
-            # SDK 没有门面，0.1.0 在函数里直接取宿主模块（拆分契约 §1.4：留宿主）
-            import app.core.notify.formats.maafw as _format_maafw
+            # 经 SDK 复用宿主的统计通知格式。
+            import auto_mas_core.host.core_notify_formats_maafw as _format_maafw
 
             await Notify.push_statistics_report(
                 payload=_format_maafw.build_statistics_payload(
@@ -2197,13 +2187,9 @@ class M9AAccountRun(TaskExecuteBase):
         except Exception as exc:
             logger.opt(exception=True).warning(f"推送 MaaFW 统计信息时出现异常: {exc}")
             with suppress(Exception):
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=f"推送 MaaFW 统计信息时出现异常: {exc}",
-                    ),
+                await self.send_notice(
+                    level="error",
+                    message=f"推送 MaaFW 统计信息时出现异常: {exc}",
                 )
 
     async def _send_success_notify(self) -> None:

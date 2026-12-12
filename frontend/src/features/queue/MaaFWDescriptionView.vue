@@ -3,7 +3,7 @@
     <!-- eslint-disable vue/no-v-html -- HTML is sanitized by sanitizeHtml before rendering. -->
     <div v-if="renderedHtml" @click="handleContentClick" v-html="renderedHtml" />
     <!-- eslint-enable vue/no-v-html -->
-    <AppModal v-model:open="previewOpen" footer="none" width="80%">
+    <AppModal v-model:open="previewOpen" wrap-class-name="mas-plugin-m9a_adapter" footer="none" width="80%">
       <img
         v-if="previewImage"
         :src="previewImage"

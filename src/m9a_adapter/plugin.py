@@ -4,10 +4,8 @@
 
 """M9A 专项插件：登记 M9A 托管与账号类型，经项目服务登记托管属主 ``m9a_adapter``。
 
-托管生命周期钩子（保存前整理与加密、读账号前与新账号补默认队列、复制托管带视图、删除托管清视图）、
-按配置判定游戏类型与桌面分身都转调 ``lifecycle``；有运行没结束时 ``teardown_blockers`` 拒绝停用。
-属主是新形：本插件提供 ``maafw.owner.m9a_adapter.v1`` 下的 8 个属主操作（共用库 ``OwnerServiceMixin``），
-启用时经项目服务 ``owner_register`` 登记。
+插件启用时绑定配置集合信号，并用 ``owner_register`` 登记属主服务。
+``lifecycle`` 判定游戏类型与桌面分身能力。有运行任务时 ``teardown_blockers`` 拒绝停用。
 
 规则 L：本包任何位置（含函数体内）都不导入别的插件包（三块服务插件、通用 MFW、MSS）；要它们做的事一律经
 服务调（``services.client``）。两块库（``maafw_interface``、``maafw_native``）与专项共用库
@@ -21,6 +19,7 @@ from typing import Any
 from auto_mas_core import Config, ScriptAdapterPlugin, ScriptTypeDecl, TaskMode
 from auto_mas_core.host.utils import get_logger
 from fastapi import APIRouter
+from maafw_adapter_kit.config_signals import bind_config_signals, require_config_signals
 from maafw_adapter_kit.owner_entry import (
     ConfigOwner,
     OwnerServiceMixin,
@@ -46,6 +45,7 @@ from .services import PLUGIN_ID, REQUIRES, SLOT, client
 _builtin = Config.ScriptConfig.entry_types.get("M9AConfig")
 if _builtin is not None and _builtin.__module__.startswith("app."):
     raise ImportError("当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支")
+require_config_signals()
 
 logger = get_logger("M9A 专项插件")
 
@@ -85,6 +85,7 @@ router.include_router(
 
 
 class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
+    _owner_registered = False
     script_type_key = "M9A"
     requires = REQUIRES
     provides_services = owner_provides(M9A_OWNER)
@@ -97,11 +98,9 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         plan_type=None,
         supported_modes=(TaskMode.AUTO_PROXY,),
         prefetch_check=_prefetch_check,
-        game_kinds=("emulator", "client"),
         supports_mod_avd=True,
         activity_game="reverse1999",
-        game_kind=lifecycle.game_kind,
-        desktop_session=lifecycle.desktop_session,
+        desktop_session_check=lifecycle.desktop_session_check,
         restore_pools=RESTORE_POOLS,
         first_account_mode="wizard",
     )
@@ -125,23 +124,51 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
                 owner_register_request(M9A_OWNER, OWNER_SERVICE),
             )
             reply.expect_ok()
+            self._owner_registered = True
+            self._disconnect_config_signals = bind_config_signals(
+                Config.ScriptConfig,
+                M9AConfig,
+                M9AUserConfig,
+                owner=M9A_OWNER,
+                client=client,
+            )
         except BaseException:
-            SLOT.unbind()
+            await self._release_bindings()
             raise
 
     async def on_disable(self) -> None:
+        await self._release_bindings()
+
+    async def on_fail_cleanup(self, during, lifecycle_context, exc) -> None:
+        # on_enable 成功后，宿主仍可能在登记类型或挂载路由时失败。
+        await self._release_bindings()
+
+    async def on_teardown(self) -> None:
+        # 退出时宿主不再调用 on_disable，已密封的项目服务自行清理属主。
+        await self._release_bindings()
+
+    async def _release_bindings(self) -> None:
+        if not SLOT.bound or SLOT.resolver() is not self.services:
+            return
         try:
+            if disconnect := getattr(self, "_disconnect_config_signals", None):
+                disconnect()
+                self._disconnect_config_signals = None
             # 项目服务已经不在就不用注销（同原来 services.get 拿不到时跳过）
-            if self.services.get(PROJECT_OWNER_UNREGISTER) is not None:
+            if (
+                self._owner_registered
+                and self.services.get(PROJECT_OWNER_UNREGISTER) is not None
+            ):
                 try:
                     reply = await client("on_disable").call_once(
                         PROJECT_OWNER_UNREGISTER, owner_unregister_request(M9A_OWNER)
                     )
                     if reply.failed:
-                        logger.warning(f"M9A 专项注销托管属主失败：{reply.message}")
-                except Exception as exc:  # noqa: BLE001 - 注销失败不挡停用
-                    logger.warning(f"M9A 专项注销托管属主失败：{exc}")
+                        logger.warning(f"M9A 专项注销属主失败：{reply.message}")
+                except Exception as exc:  # noqa: BLE001 - 停用不因注销失败中断
+                    logger.warning(f"M9A 专项注销属主失败：{exc}")
         finally:
+            self._owner_registered = False
             SLOT.unbind()
 
     async def teardown_blockers(self) -> list[str]:
@@ -149,35 +176,6 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
 
         count = active_runs()
         return [f"有 {count} 个 M9A 托管的运行还没结束"] if count else []
-
-    # ── 托管生命周期钩子（宿主带这组出口时才会调；做的事见 ``lifecycle``） ──
-
-    async def prepare_user_update(
-        self, script: Any, user: Any, data: dict[str, Any]
-    ) -> None:
-        """保存账号前：整理受管任务（启动 / 切号 / 关闭）再加密密码。"""
-
-        await lifecycle.prepare_user_update(script, user, data)
-
-    async def prepare_user_read(self, script: Any, user_ids: list[str] | None) -> None:
-        """读账号前：空任务队列按项目默认补上。"""
-
-        await lifecycle.prepare_user_read(script, user_ids)
-
-    async def on_user_added(self, script: Any, user: Any) -> None:
-        """新建账号后：空任务队列按项目默认写入。"""
-
-        await lifecycle.on_user_added(script, user)
-
-    async def on_script_cloned(self, source: Any, target: Any) -> None:
-        """复制托管：给新托管物化项目视图（记 M9A 属主）。"""
-
-        await lifecycle.on_script_cloned(source, target, owner=M9A_OWNER)
-
-    async def on_script_removed(self, script_id: str) -> None:
-        """删除托管：当场删掉它的项目视图，起一轮运行池对账。"""
-
-        await lifecycle.on_script_removed(script_id, owner=M9A_OWNER)
 
 
 __all__ = ["M9A_OWNER", "OWNER_SERVICE", "Plugin"]

@@ -30,6 +30,9 @@
 2. 循环截图 + OCR：
 
    - 「隐私政策提示」弹层：找到唯一的「同意」按钮（中心点限定在屏幕中下部）就点它；
+   - 隐私同意后或等待登出时，识别 SDK 进入提示和唯一的「正常进入」按钮
+     （同样受全局「同意哔哩哔哩用户协议」开关门禁），点完继续原有登出→选号→登录
+     →StartUp 路线，不直接进游戏，避免以当前已登录账号跑错号；
    - 「登录记录」面板：收起态先点右侧箭头展开列表，再按登录记录里显示的完整昵称匹配
      （双方只保留汉字、英文字母和数字后完整匹配，中心点限定在列表区域），唯一命中后点击，
      复核「登录」按钮与仍可见的昵称，最后点「登录」；
@@ -108,6 +111,9 @@ _SWITCH_OTHER = "切换其他账号"
 _AGREE_RE = re.compile(r"^同意$")
 _LOGIN_RE = re.compile(r"^登录$")
 _CONFIRM_RE = re.compile(r"^确认$")
+#: 隐私同意后哔哩哔哩 SDK 可能再弹一层「正常进入」进入提示；认出它点下去，沿用原有
+#: 登出→选号→登录→StartUp 路线，不另起进游戏分支（避免以当前账号直接进游戏跑错号）。
+_ENTER_NORMAL_RE = re.compile(r"^正常进入$")
 
 #: 标题页可读的 OCR 文字：「START」按钮（允许 OCR 漏掉首字母）与标题 logo 下的「REVERSE」
 #: 副标题（实机常只读到 ERSE）。登录面板与主界面都读不到这两处。
@@ -152,6 +158,10 @@ _ACCOUNT_X_RANGE = (0.40, 0.57)
 _ACCOUNT_Y_RANGE = (0.37, 0.70)
 #: 收起态账号卡片右侧的展开箭头（相对游戏画面宽高）。
 _EXPAND_POINT = (0.608, 0.43)
+#: 「正常进入」按钮中心点范围（相对屏幕宽高）：SDK 进入提示的按钮落在屏幕中部，
+#: 取较宽的中部区域兜住布局差异；文字按「正常进入」完整匹配，不会误认标题页的 START。
+_ENTER_NORMAL_X_RANGE = (0.30, 0.72)
+_ENTER_NORMAL_Y_RANGE = (0.45, 0.88)
 
 Box = tuple[int, int, int, int]
 
@@ -239,6 +249,18 @@ def _privacy_prompt(items: list[tuple[str, Box]]) -> bool:
     """隐私政策提示弹层：标题 OCR 常连成一整串（如「bilibili游戏隐私政策提示」），用包含匹配。"""
 
     return any(_PRIVACY_HINT in text for text, _ in items)
+
+
+def _normal_entry_buttons(items: list[tuple[str, Box]], frame: np.ndarray) -> list[Box]:
+    """只找文字候选框；同名昵称也可能命中，不能单独作为点击依据。"""
+
+    return _pick(
+        items,
+        lambda text: bool(_ENTER_NORMAL_RE.match(text.strip())),
+        frame,
+        x_range=_ENTER_NORMAL_X_RANGE,
+        y_range=_ENTER_NORMAL_Y_RANGE,
+    )
 
 
 def _warning_like(items: list[tuple[str, Box]]) -> bool:
@@ -491,6 +513,55 @@ async def _agree_privacy(
     return await _ocr(device)
 
 
+async def _click_normal_entry(
+    device: _Device,
+    frame: np.ndarray,
+    items: list[tuple[str, Box]],
+    *,
+    progress: Progress | None,
+    awaiting_confirmation: bool = False,
+) -> bool:
+    """有足够证据确认 SDK 进入提示才处理，不能把同名昵称当成按钮。"""
+
+    if any(text.strip() in {_LOGIN_RECORD, _SWITCH_OTHER, "登录"} for text, _ in items):
+        return False
+    buttons = _normal_entry_buttons(items, frame)
+    if not buttons:
+        return False
+    if len(buttons) != 1 or _has(items, "确认"):
+        raise M9ALoginRequired(
+            "B 服登录失败：无法确认唯一的「正常进入」按钮，请手动处理"
+        )
+    # 主循环要求单独的弹窗标题，并排除账号列表里的同名文字。
+    heading = _pick(
+        items,
+        lambda text: text.strip() == "进入提示",
+        frame,
+        x_range=_ENTER_NORMAL_X_RANGE,
+        y_range=(0.0, _ACCOUNT_Y_RANGE[0]),
+    )
+    # 点完标题页退出图标后可能只读到按钮。仅当整框在昵称区下方才接受
+    # 这种单行结果；昵称区内的一行同名文字无法消歧，等待新的画面。
+    isolated_button = (
+        awaiting_confirmation
+        and len(items) == 1
+        and buttons[0][1] > frame.shape[0] * _ACCOUNT_Y_RANGE[1]
+    )
+    if len(heading) != 1 and not isolated_button:
+        return False
+
+    if not _if_agree_bilibili():
+        raise M9ALoginRequired(
+            "B 服登录失败：检测到「正常进入」进入提示，但未开启「托管Bilibili游戏隐私政策」；"
+            "请手动处理，或在「设置 → 功能设置 → 神秘入口」里打开该开关后重试"
+        )
+    await device.tap(buttons[0])
+    await _progress(progress, "已点击「正常进入」，继续 B 服登录流程")
+    logger.info("已点击 B 服「正常进入」进入提示")
+    await asyncio.sleep(1.0)
+    return True
+
+
 async def _wait_foreground(
     device: _Device,
     package: str,
@@ -718,8 +789,8 @@ async def _logout_to_login_panel(
     frame: np.ndarray,
     *,
     progress: Progress | None,
-) -> None:
-    """标题页已登录时切号：点退出图标 → 唯一的「确认」→ 等登录面板出现。"""
+) -> tuple[np.ndarray, list[tuple[str, Box]]]:
+    """点退出后处理 SDK 插页，只有看见登录记录才能进入选号步骤。"""
 
     height, width = frame.shape[:2]
     await _progress(progress, "B 服已登录：正在切换账号（先登出当前账号）")
@@ -730,26 +801,34 @@ async def _logout_to_login_panel(
     while time.monotonic() <= deadline:
         await asyncio.sleep(_POLL_SECONDS)
         frame, items = await _ocr(device)
+        if _privacy_prompt(items):
+            frame, items = await _agree_privacy(device, frame, items, progress=progress)
+            if _privacy_prompt(items):
+                continue
+        if _has(items, _LOGIN_RECORD):
+            # SDK 也可能直接打开面板。把刚看到的这帧交给原有的昵称匹配和复核。
+            return frame, items
+        if _has(items, _SWITCH_OTHER, "登录"):
+            continue
+        if await _click_normal_entry(
+            device, frame, items, progress=progress, awaiting_confirmation=not confirmed
+        ):
+            continue
+        if confirmed:
+            continue
         confirms = _pick(items, lambda text: bool(_CONFIRM_RE.match(text)), frame)
-        if len(confirms) == 1:
+        if len(confirms) > 1:
+            raise M9ALoginRequired("B 服登录失败：无法确认唯一的登出确认按钮")
+        if confirms:
             await device.tap(confirms[0])
             confirmed = True
-            break
+            await _progress(progress, "已确认登出当前账号，等待登录记录面板")
+            deadline = time.monotonic() + _LOGIN_PANEL_SECONDS
+
     if not confirmed:
         raise M9ALoginRequired(
             "B 服登录失败：标题页的登出确认按钮未出现（标题页布局可能已变）"
         )
-    await _progress(progress, "已确认登出当前账号，等待登录记录面板")
-
-    deadline = time.monotonic() + _LOGIN_PANEL_SECONDS
-    while time.monotonic() <= deadline:
-        await asyncio.sleep(_POLL_SECONDS)
-        frame, items = await _ocr(device)
-        if _privacy_prompt(items):
-            await _agree_privacy(device, frame, items, progress=progress)
-            continue
-        if _has(items, _LOGIN_RECORD):
-            return
     raise M9ALoginRequired("B 服登录失败：登出后没有出现登录记录面板")
 
 
@@ -809,7 +888,6 @@ async def ensure_logged_in(
     unknown_since: float | None = None
     unknown_budget = _unknown_screen_budget(script_config)
     title_polls = 0
-    logout_tried = False
     homepage_logout_tried = False
     while True:
         if time.monotonic() > deadline:
@@ -818,7 +896,12 @@ async def ensure_logged_in(
             )
         frame, items = await _ocr(device)
         if _privacy_prompt(items):
-            await _agree_privacy(device, frame, items, progress=progress)
+            frame, items = await _agree_privacy(device, frame, items, progress=progress)
+            unknown_since = None
+            title_polls = 0
+            if _privacy_prompt(items):
+                continue
+        if await _click_normal_entry(device, frame, items, progress=progress):
             unknown_since = None
             title_polls = 0
             continue
@@ -832,9 +915,7 @@ async def ensure_logged_in(
             title_polls = 0
             continue
         if _has(items, _LOGIN_RECORD):
-            await _select_account(device, frame, items, account, progress=progress)
-            await _wait_panel_closed(device, progress=progress, deadline=deadline)
-            return M9AStartupTask(deadline, "StartUp")
+            break
 
         if _homepage_visible(frame):
             if homepage_logout_tried:
@@ -845,14 +926,13 @@ async def ensure_logged_in(
             title_polls = 0
             continue
 
-        if not logout_tried and _title_like(items, frame):
+        if _title_like(items, frame):
             title_polls += 1
             if title_polls >= _TITLE_SETTLE_POLLS:
-                await _logout_to_login_panel(device, frame, progress=progress)
-                logout_tried = True
-                unknown_since = None
-                title_polls = 0
-                continue
+                frame, items = await _logout_to_login_panel(
+                    device, frame, progress=progress
+                )
+                break
         else:
             title_polls = 0
 
@@ -868,6 +948,10 @@ async def ensure_logged_in(
                 "请把游戏停在标题页或退出到登录界面后重试"
             )
         await asyncio.sleep(_POLL_SECONDS)
+
+    await _select_account(device, frame, items, account, progress=progress)
+    await _wait_panel_closed(device, progress=progress, deadline=deadline)
+    return M9AStartupTask(deadline, "StartUp")
 
 
 __all__ = [

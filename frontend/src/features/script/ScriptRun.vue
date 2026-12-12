@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
@@ -132,6 +133,7 @@ function saveLimitModal() {
             <span class="m9a-form-label">{{ t(field) }}</span>
           </template>
           <a-select
+            v-bind="selectPopup"
             :value="periodValues(field)"
             mode="multiple"
             size="large"
@@ -176,6 +178,7 @@ function saveLimitModal() {
 
   <a-modal
     v-model:open="limitModalOpen"
+    wrap-class-name="mas-plugin-m9a_adapter"
     :title="t('taskLimits')"
     :width="560"
     :confirm-loading="working"

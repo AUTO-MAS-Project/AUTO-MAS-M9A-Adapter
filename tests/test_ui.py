@@ -19,8 +19,11 @@ from app.plugin.http import HttpRegistry
 from app.plugin.types import PluginState
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from maafw_adapter_kit.services import PROJECT_VIEW_ENSURE, Reply
+from maafw_native.layout import view_dir
 
 import m9a_adapter
+from m9a_adapter import shell_api
 from m9a_adapter.config import M9AConfig
 from m9a_adapter.plugin import Plugin as Adapter
 
@@ -30,10 +33,11 @@ PACKAGE = Path(m9a_adapter.__file__).resolve().parent
 LOCALES = ("zh-CN", "en-US", "ja-JP")
 
 
-async def mount_frontend(monkeypatch):
-    scripts = ConfigCollection.build([M9AConfig])
+async def mount_frontend(monkeypatch, *, script_payload=None):
+    scripts = ConfigCollection.build([M9AConfig], payload=script_payload)
     registry = PluginRegistryCollection.build()
-    await scripts.activate()
+    if script_payload is None:
+        await scripts.activate()
     await registry.activate()
     record_id = registry.add(
         PluginRecord,
@@ -263,3 +267,90 @@ def test_wheel_contains_ui_and_locales(monkeypatch):
             assert required <= assets <= set(archive.namelist())
             for path in assets:
                 assert archive.read(path) == (sources / "src" / path).read_bytes()
+
+
+@pytest.mark.asyncio
+async def test_shell_apply_returns_committed_queue_without_secrets(
+    monkeypatch, tmp_path
+):
+    """账号保存时双写全局选项，响应跟随实际快照，但不带账号密码及残留密文。"""
+    monkeypatch.chdir(tmp_path)
+    app, frontend = await mount_frontend(monkeypatch)
+    script_uid, _ = await Config.add_script("M9A")
+    script_id = str(script_uid)
+    root = view_dir(script_id)
+    instances = root / "config" / "instances"
+    instances.mkdir(parents=True)
+    (root / "interface.json").write_text(
+        json.dumps(
+            {
+                "interface_version": 2,
+                "name": "M9A",
+                "task": [{"name": "Daily", "entry": "Daily"}],
+                "global_option": ["Login"],
+                "option": {
+                    "Login": {
+                        "type": "input",
+                        "inputs": [
+                            {"name": "server"},
+                            {"name": "password", "password": True},
+                            {"name": "legacy"},
+                        ],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (instances / "daily.json").write_text(
+        json.dumps(
+            {
+                "InstanceName": "Morning",
+                "TaskItems": [{"name": "Daily", "default_check": True}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    login = {
+        "server": "A",
+        "password": "mas-dpapi:test-secret",
+        "legacy": "mas-dpapi:old-secret",
+    }
+    original = json.dumps({"globalOptions": {"Login": login}})
+    user_uid, user = await Config.add_user(
+        script_id, payload={"Task": {"TaskSnapshot": original}}
+    )
+
+    class ProjectService:
+        async def run(self, operation, request):
+            assert operation == PROJECT_VIEW_ENSURE
+            return Reply(ok=True, data={"root": str(root)})
+
+    monkeypatch.setattr(shell_api, "client", lambda _: ProjectService())
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            f"/api/plugin/{NAME}/editor/user/{script_id}/{user_uid}/shell/apply",
+            headers={
+                "X-Plugin-Ui-Provider": NAME,
+                "X-Plugin-Ui-Activation": frontend.activation_id,
+                "X-Plugin-Ui-Page": "user",
+            },
+            json={"instance": "mfaa:daily", "path": str(root)},
+        )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["result"]["success"]
+    stored = json.loads(user.Task.TaskSnapshot)
+    assert data["result"]["importedTaskCount"] == len(stored["taskOrder"]) == 1
+    assert (
+        stored["globalOptions"]["Login"]
+        == stored["taskOptions"]["Daily"]["Login"]
+        == login
+    )
+    public = {"server": "A", "password": "", "legacy": ""}
+    assert data["snapshot"]["taskOptions"]["Daily"]["Login"] == public
+    assert data["snapshot"]["globalOptions"]["Login"] == public
+    assert "mas-dpapi:" not in response.text
+    assert sorted(data["maskedGlobalInputs"]["Login"]) == ["legacy", "password"]
