@@ -6,7 +6,7 @@
 
 插件路径在建 L3 之前，L2 已经拿了托管的 X 锁（``cascade=False``）、准备了设备句柄、把预下载路径写进了
 脚本节点的任务参数（管理器的运行前更新从 ``script_info.info.params`` 取）；旧路径在 L2 给管理器的几样东西
-（``history``、``context``、显式设备句柄、「管理器自己展开账号」标记）在这里补上，管理器以「宿主已持锁」
+（``history``、``context``、显式设备句柄）在这里补上，管理器以「宿主已持锁」
 模式运行，不再自己拿锁。L3 自己的账号循环、``build_worker`` 都不用。
 
 托管级检查（:meth:`M9AExpander.check`）只做一件事：项目正在更新时（项目服务 ``project_peek``）返回
@@ -81,7 +81,7 @@ class M9AExpander(UserExpander):
         ScriptSkip = _script_skip_type()
         skipped = await self.check()
         if ScriptSkip is not None and isinstance(skipped, ScriptSkip):
-            # 与宿主 UserExpander.main_task 对 ScriptSkip 的处理相同：账号记「跳过」、发 warning
+            # 此时尚未筛号。项目暂占只影响本轮执行，指定名单的有效性由宿主复核。
             await self._skip_script(skipped.reason)
             return
 
@@ -89,13 +89,13 @@ class M9AExpander(UserExpander):
 
         from .manager import M9AManager  # 规则 L：函数内导入
 
-        manager = M9AManager(self.script_info, host_locked_config=self.script_config)
+        manager = M9AManager(
+            self.script_info, host_locked_config=self.script_config, expander=self
+        )
         manager.history = self.history
         manager.context = self.context
         manager.device = self.device
         manager._parent_device = self.device
-        # L2 收尾时复位（app/task/script_expander.py）
-        self.script_info._manager_controls_users = True
         try:
             await manager._execute_task()
             error = manager.execution.error
