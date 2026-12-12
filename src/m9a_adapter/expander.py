@@ -81,8 +81,7 @@ class M9AExpander(UserExpander):
         ScriptSkip = _script_skip_type()
         skipped = await self.check()
         if ScriptSkip is not None and isinstance(skipped, ScriptSkip):
-            # 与宿主 UserExpander.main_task 对 ScriptSkip 的处理相同：账号记「跳过」、发 warning
-            self.report_account_admission(False)
+            # 此时尚未筛号。项目暂占只影响本轮执行，指定名单的有效性由宿主复核。
             await self._skip_script(skipped.reason)
             return
 
