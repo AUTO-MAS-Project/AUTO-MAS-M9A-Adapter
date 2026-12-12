@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
@@ -231,6 +232,7 @@ function nestedNames(option: MaaFWOptionInfo) {
 
         <a-select
           v-else-if="isMaaFWChoiceOption(option)"
+          v-bind="selectPopup"
           :value="resolveMaaFWChoiceValue(option, values[option.name])"
           :disabled="disabled"
           :placeholder="t('pleaseChoose')"

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { dropdownPopup } from '../../shared/popup'
+import { DEFAULT_DROPDOWN_OVERLAY_STYLE, resolvePluginPopupContainer } from '@auto-mas/controls'
+import { restoreMaaFWShellGlobalInputs } from './maafwGlobalOptions'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { provideOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
@@ -106,7 +109,7 @@ const renameDraft = ref('')
 const renameTaskId = ref('')
 const contextTaskId = ref('')
 const contextMenuOpen = ref(false)
-const ADD_TASK_MENU_COLUMN_STYLE = { minWidth: '180px' }
+const ADD_TASK_MENU_COLUMN_STYLE = { ...DEFAULT_DROPDOWN_OVERLAY_STYLE, minWidth: '180px' }
 
 const controller = computed(() => {
   const controllers =
@@ -288,8 +291,15 @@ function selectTask(id: string) {
   selected.value = id
 }
 
-function onImported(value: MaaFWTaskSnapshot) {
-  importedSnapshot.value = value
+function onImported(value: MaaFWTaskSnapshot, maskedGlobalInputs: Record<string, string[]>) {
+  importedSnapshot.value = {
+    ...value,
+    globalOptions: restoreMaaFWShellGlobalInputs(
+      value.globalOptions,
+      snapshot.value.globalOptions,
+      maskedGlobalInputs
+    ),
+  }
   selectTask(visibleOrder.value[0] ?? '')
 }
 
@@ -611,6 +621,7 @@ function commitLabel() {
                 :value="[]"
                 :options="addTaskOptions"
                 :show-search="addTaskSearch"
+                :get-popup-container="resolvePluginPopupContainer"
                 :dropdown-menu-column-style="ADD_TASK_MENU_COLUMN_STYLE"
                 :placeholder="t('addTask')"
                 :disabled="disabled || !available.length"
@@ -652,6 +663,7 @@ function commitLabel() {
             />
             <a-dropdown
               v-else
+              v-bind="dropdownPopup"
               :open="contextMenuOpen"
               :trigger="['contextmenu']"
               @open-change="(open: boolean) => (contextMenuOpen = open && Boolean(contextTaskId))"
@@ -768,6 +780,7 @@ function commitLabel() {
 
     <a-modal
       v-model:open="renameOpen"
+      wrap-class-name="mas-plugin-m9a_adapter"
       :title="t('queueTaskRenameTitle')"
       width="480px"
       :ok-text="t('ok')"

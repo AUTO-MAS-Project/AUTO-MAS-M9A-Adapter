@@ -8,6 +8,7 @@
 
   <AppModal
     v-model:open="modalOpen"
+    wrap-class-name="mas-plugin-m9a_adapter"
     :title="t('shellQueueImportTitle')"
     :ok-text="t('shellQueueImportOk')"
     :cancel-text="t('cancel')"
@@ -80,6 +81,7 @@
       <a-spin :spinning="loading" :class="{ 'queue-import-spin': loading }">
         <a-select
           v-if="instances.length > 0"
+          v-bind="selectPopup"
           v-model:value="picked"
           class="shell-queue-import-select"
           :options="instanceOptions"
@@ -97,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
@@ -118,7 +121,9 @@ const props = defineProps<{
   replace: (source: MaaFWQueueSource) => Promise<boolean>
   disabled: boolean
 }>()
-const emit = defineEmits<{ imported: [snapshot: MaaFWTaskSnapshot] }>()
+const emit = defineEmits<{
+  imported: [snapshot: MaaFWTaskSnapshot, maskedGlobalInputs: Record<string, string[]>]
+}>()
 const { panel } = props
 const { run } = useOperationFeedback()
 const t = panelTranslator(panel)
@@ -233,11 +238,15 @@ async function apply() {
         return
       }
       const { data } = await requestEditor<{
-        data: { result: MaaFWShellInstanceImportItem; snapshot?: MaaFWTaskSnapshot }
+        data: {
+          result: MaaFWShellInstanceImportItem
+          snapshot?: MaaFWTaskSnapshot | null
+          maskedGlobalInputs: Record<string, string[]>
+        }
       }>(panel, 'POST', '/shell/apply', { instance: picked.value, path: pickedDir.value })
       if (!data.result.success || !data.snapshot)
         throw new Error(data.result.error || t('shellFailed'))
-      emit('imported', data.snapshot)
+      emit('imported', data.snapshot, data.maskedGlobalInputs)
       panel.notify('success', t('shellApplied'))
       if (data.result.skipped?.length) {
         panel.notify(
