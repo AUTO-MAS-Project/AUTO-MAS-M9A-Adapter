@@ -93,7 +93,7 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         prefetch_check=_prefetch_check,
         supports_mod_avd=True,
         activity_game="reverse1999",
-        desktop_session_check=lifecycle.desktop_session_check,
+        execution_session_check=lifecycle.execution_session_check,
         restore_pools=RESTORE_POOLS,
         first_account_mode="wizard",
     )
