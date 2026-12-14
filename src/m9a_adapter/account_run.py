@@ -209,7 +209,11 @@ from maafw_native.project_runtime import (
 from m9a_adapter import config_view
 from m9a_adapter.arrange import arrange_m9a_queue
 from m9a_adapter.managed import OFFICIAL_RESOURCE_NAME
-from m9a_adapter.rules import M9A_PLAN_RULES, M9A_SKIP_ON_RETRY
+from m9a_adapter.rules import (
+    M9A_EXPECTED_STOP_NODES,
+    M9A_PLAN_RULES,
+    M9A_SKIP_ON_RETRY,
+)
 from m9a_adapter.services import client as service_client
 from m9a_adapter.startup import M9ALoginRequired, M9AStartupTask
 
@@ -227,18 +231,37 @@ def _desktop_process_target() -> Any:
     return desktop_process_target
 
 
-def _confirmed_completed_tasks(result: MaaFWRunResult) -> list[str]:
-    """返回真正完成、未被项目 StopTask 中途拦停的任务名（按个数扣减，保序）。
+def _confirmed_completed_tasks(
+    result: MaaFWRunResult,
+    *,
+    expected_stop_nodes: frozenset[str] | set[str] = M9A_EXPECTED_STOP_NODES,
+) -> list[str]:
+    """返回真正完成或按设计正常结束的任务名（保序）。
 
-    ``projectStoppedTasks`` 记录在 ``completedTasks`` 里被项目 pipeline 自己停下的任务；
-    这类任务不触发整轮失败，但不能当作已完成去跳过重试、写入周期记录或确认首任务登录。
-    旧 worker 不带该字段时原样返回 ``completedTasks``。
+    优先依据 ``projectStopNodes``（下标 → 触发 ``StopTask`` 的节点名）区分：
+    - 节点名属于 ``expected_stop_nodes``（如 ``ODR_CombatUnsupported``）视为按设计正常收尾，
+      照旧保留重试去重与周期完成记账；
+    - 其余（如 ``ReturnMainGuard`` 的 ``run_action_direct`` 空节点名）视为保护性拦停，
+      排除出重试去重、周期完成写入与首任务登录确认。
+    旧 worker 未回传 ``projectStopNodes`` 时，退回按 ``projectStoppedTasks`` 个数保守扣减。
     """
+
+    stop_nodes = getattr(result, "projectStopNodes", None) or {}
+    if stop_nodes:
+        confirmed: list[str] = []
+        for index, name in enumerate(result.completedTasks):
+            if index in stop_nodes:
+                node = stop_nodes[index]
+                if node and node in expected_stop_nodes:
+                    confirmed.append(name)
+                continue
+            confirmed.append(name)
+        return confirmed
 
     stopped = Counter(getattr(result, "projectStoppedTasks", None) or ())
     if not stopped:
         return list(result.completedTasks)
-    confirmed: list[str] = []
+    confirmed = []
     for name in result.completedTasks:
         if stopped[name] > 0:
             stopped[name] -= 1

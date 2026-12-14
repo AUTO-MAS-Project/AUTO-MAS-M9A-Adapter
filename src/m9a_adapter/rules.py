@@ -103,6 +103,11 @@ M9A_NO_DEFAULT_FALLBACK_INPUTS: frozenset[tuple[str, str]] = frozenset(
     {("自定义兑换码", "兑换码")}
 )
 
+# 项目按设计正常结束（非保护性拦停）时执行 StopTask 的节点名：
+# 命中这些节点停止的任务，仍按已完成参与重试去重与周期完成记账。
+# - ODR_CombatUnsupported：「黄昏的音序」速刷遇到战斗编队时按设计提前收尾。
+M9A_EXPECTED_STOP_NODES: frozenset[str] = frozenset({"ODR_CombatUnsupported"})
+
 #: 建计划与预览共用的规则表（不可选、切号失败结束本轮、关闭游戏失败放过、兑换码不回落）。
 M9A_PLAN_RULES = MaaFWPlanRules(
     unselectable=M9A_UNSELECTABLE_ENTRIES,

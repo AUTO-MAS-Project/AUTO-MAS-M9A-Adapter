@@ -38,6 +38,7 @@ def _result(
     success: bool = False,
     completed: list[str] | None = None,
     project_stopped: list[str] | None = None,
+    project_stop_nodes: dict[int, str] | None = None,
     failed_task: str | None = None,
 ) -> MaaFWRunResult:
     return MaaFWRunResult(
@@ -47,6 +48,7 @@ def _result(
         resourceName="官服",
         completedTasks=list(completed or []),
         projectStoppedTasks=list(project_stopped or []),
+        projectStopNodes=dict(project_stop_nodes or {}),
         failedTask=failed_task,
     )
 
@@ -77,12 +79,16 @@ def test_confirmed_completed_tasks_compatible_with_legacy_result_without_field()
 async def test_project_stopped_tasks_stay_in_retry_plan_and_skip_period_records(
     monkeypatch,
 ):
-    """对应 #2564：回主界面失败后被项目拦停的任务仍在重试计划里、且不写周期完成；
-    同一轮真正完成的非受管任务照旧在重试时跳过。"""
+    """对应 #2564：同轮混合「按设计正常结束（ODR_CombatUnsupported）」与「保护性拦停」：
+    - 保护性拦停的任务留在下一轮重试计划且不写周期完成；
+    - 按设计正常结束的「黄昏的音序」与真正完成的「收取荒原」照旧写入周期完成并在重试中跳过。"""
+
+    import json
 
     base_plan = _plan(
         _task("启动游戏", "StartUp"),
         _task("收取荒原", "Wilderness"),
+        _task("黄昏的音序", "SeriesOfDusks"),
         _task("每日心相", "Psychube"),
         _task("常规作战", "Combat"),
         _task("领取奖励", "Awards"),
@@ -103,7 +109,9 @@ async def test_project_stopped_tasks_stay_in_retry_plan_and_skip_period_records(
         account_run_mod.config_view,
         "period_limits",
         lambda _cfg: MaaFWPeriodLimits(
-            daily=frozenset({"每日心相", "常规作战", "领取奖励"})
+            daily=frozenset(
+                {"收取荒原", "黄昏的音序", "每日心相", "常规作战", "领取奖励"}
+            )
         ),
     )
     monkeypatch.setattr(
@@ -119,11 +127,20 @@ async def test_project_stopped_tasks_stay_in_retry_plan_and_skip_period_records(
         account_run_mod.config_view, "set_period_records", fake_set_period_records
     )
 
-    # 第一轮：启动游戏失败，收取荒原真正完成，每日心相/常规作战/领取奖励被项目 StopTask 拦停，关闭游戏真正完成
+    # 第一轮：启动游戏失败，收取荒原真完成，黄昏的音序经 ODR_CombatUnsupported 按设计正常结束，
+    # 每日心相/常规作战/领取奖励被 ReturnMainGuard 保护性拦停，关闭游戏真完成
     first_result = _result(
         success=False,
-        completed=["收取荒原", "每日心相", "常规作战", "领取奖励", "关闭游戏"],
-        project_stopped=["每日心相", "常规作战", "领取奖励"],
+        completed=[
+            "收取荒原",
+            "黄昏的音序",
+            "每日心相",
+            "常规作战",
+            "领取奖励",
+            "关闭游戏",
+        ],
+        project_stopped=["黄昏的音序", "每日心相", "常规作战", "领取奖励"],
+        project_stop_nodes={1: "ODR_CombatUnsupported", 2: "", 3: "", 4: ""},
         failed_task="启动游戏",
     )
 
@@ -131,17 +148,24 @@ async def test_project_stopped_tasks_stay_in_retry_plan_and_skip_period_records(
     await run._mark_period_tasks_completed(confirmed)
     await run._refresh_plan(confirmed)
 
-    # 被项目拦停的任务不得写入周期完成记录
-    assert saved_records == []
+    # 周期完成记录：真完成的「收取荒原」与按设计收尾的「黄昏的音序」保留，保护性拦停三项未写入
+    assert saved_records
+    daily_records = json.loads(saved_records[-1]).get("daily", {})
+    assert "收取荒原" in daily_records
+    assert "黄昏的音序" in daily_records
+    assert "每日心相" not in daily_records
+    assert "常规作战" not in daily_records
+    assert "领取奖励" not in daily_records
 
-    # 下一轮重试计划中：真正完成的「收取荒原」被跳过，被拦停的三项仍留在计划里
+    # 下一轮重试计划中：「收取荒原」与「黄昏的音序」照旧跳过，保护性拦停的三项仍留在计划里
     next_task_names = [t.name for t in run.run_plan.tasks]
     assert "收取荒原" not in next_task_names
+    assert "黄昏的音序" not in next_task_names
     assert "每日心相" in next_task_names
     assert "常规作战" in next_task_names
     assert "领取奖励" in next_task_names
     skipped_names = [t.name for t in run.run_plan.skippedTasks]
-    assert skipped_names == ["收取荒原"]
+    assert skipped_names == ["收取荒原", "黄昏的音序"]
 
 
 @pytest.mark.asyncio
