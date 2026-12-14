@@ -27,6 +27,7 @@ import asyncio
 import tempfile
 import time
 import uuid
+from collections import Counter
 from contextlib import suppress
 from contextvars import copy_context
 from datetime import datetime
@@ -224,6 +225,26 @@ def _desktop_process_target() -> Any:
     )
 
     return desktop_process_target
+
+
+def _confirmed_completed_tasks(result: MaaFWRunResult) -> list[str]:
+    """返回真正完成、未被项目 StopTask 中途拦停的任务名（按个数扣减，保序）。
+
+    ``projectStoppedTasks`` 记录在 ``completedTasks`` 里被项目 pipeline 自己停下的任务；
+    这类任务不触发整轮失败，但不能当作已完成去跳过重试、写入周期记录或确认首任务登录。
+    旧 worker 不带该字段时原样返回 ``completedTasks``。
+    """
+
+    stopped = Counter(getattr(result, "projectStoppedTasks", None) or ())
+    if not stopped:
+        return list(result.completedTasks)
+    confirmed: list[str] = []
+    for name in result.completedTasks:
+        if stopped[name] > 0:
+            stopped[name] -= 1
+            continue
+        confirmed.append(name)
+    return confirmed
 
 
 class M9AAccountRun(TaskExecuteBase):
@@ -692,7 +713,8 @@ class M9AAccountRun(TaskExecuteBase):
                     ) = await self._reset_client_for_retry(index + 1)
                 continue
 
-            await self._mark_period_tasks_completed(result.completedTasks)
+            confirmed_completed = _confirmed_completed_tasks(result)
+            await self._mark_period_tasks_completed(confirmed_completed)
             verdict = judge_attempt(result)
             if verdict.outcome == VERDICT_SIGNAL:
                 # 项目声明的信号节点命中：不重启游戏 / 模拟器，直接收尾。
@@ -772,7 +794,7 @@ class M9AAccountRun(TaskExecuteBase):
                             warning=True,
                         )
                     break
-                await self._refresh_plan(result.completedTasks)
+                await self._refresh_plan(confirmed_completed)
                 if self.run_plan is not None and not self.run_plan.tasks:
                     self.run_complete = True
                     # 计划被重试跳过剔空的，不能说成「周期任务」
@@ -1424,7 +1446,9 @@ class M9AAccountRun(TaskExecuteBase):
                 raise M9ALoginRequired("启动失败：登录时限已耗尽")
             raise reply.failure()
         result = MaaFWRunResult.model_validate(reply["result"])
-        if startup is not None and plan.tasks[0].name in result.completedTasks:
+        if startup is not None and plan.tasks[0].name in _confirmed_completed_tasks(
+            result
+        ):
             # 首任务（登录）完成才记「已登录」
             self._login_checked = True
             self._startup = None
