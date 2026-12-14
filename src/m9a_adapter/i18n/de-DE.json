@@ -181,7 +181,7 @@
   "plugins.m9a_adapter.panel.maafwCheckboxCountMax": "Höchstens {max} auswählen",
   "plugins.m9a_adapter.panel.maafwCheckboxCountMin": "Mindestens {min} auswählen",
   "plugins.m9a_adapter.panel.maafwCheckboxCountRange": "Wählen Sie {min}–{max}",
-  "plugins.m9a_adapter.panel.maafwGlobalOptionsHint": "Anwenden auf jede Aufgabe in der Warteschlange; Stellen Sie sie einmal hier",
+  "plugins.m9a_adapter.panel.maafwGlobalOptionsHint": "Diese Einstellungen gelten für alle Aufgaben in der Warteschlange und müssen nur einmal festgelegt werden.",
   "plugins.m9a_adapter.panel.maafwHiddenTaskCount": "{count} nicht verfügbar, versteckt",
   "plugins.m9a_adapter.panel.maafwHiddenTaskTooltip": "Nicht kompatibel mit dem aktuellen Steuerungsmodus / Spielressource:",
   "plugins.m9a_adapter.panel.maafwQueueContextItem": "{label}: {value}",
