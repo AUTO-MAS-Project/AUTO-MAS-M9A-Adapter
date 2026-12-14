@@ -36,7 +36,9 @@ from .rules import M9A_PLAN_RULES
 from .services import PLUGIN_ID, REQUIRES, SLOT, client
 
 # 同一个开发版 SDK 号码同时出现在让位前后的宿主：宿主仍内置 M9A 时拒绝加载，避免同名类型冲突。
-_builtin = Config.ScriptConfig.entry_types.get("M9AConfig")
+_builtin = (
+    getattr(getattr(Config, "ScriptConfig", None), "entry_types", None) or {}
+).get("M9AConfig")
 if _builtin is not None and _builtin.__module__.startswith("app."):
     raise ImportError("当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支")
 require_config_signals()
